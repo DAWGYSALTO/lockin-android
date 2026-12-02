@@ -439,6 +439,65 @@ class AutoLockSchedule {
   }
 }
 
+class PomodoroInfo {
+  final bool active;
+  final String phase; // none | focus | break
+  final int focusMinutes;
+  final int breakMinutes;
+  final int totalRounds;
+  final int currentRound;
+  final int phaseEndsAtMs;
+  final int phaseRemainingSeconds;
+  final int phaseDurationSeconds;
+
+  const PomodoroInfo({
+    required this.active,
+    required this.phase,
+    required this.focusMinutes,
+    required this.breakMinutes,
+    required this.totalRounds,
+    required this.currentRound,
+    required this.phaseEndsAtMs,
+    required this.phaseRemainingSeconds,
+    required this.phaseDurationSeconds,
+  });
+
+  const PomodoroInfo.inactive()
+      : active = false,
+        phase = 'none',
+        focusMinutes = 25,
+        breakMinutes = 5,
+        totalRounds = 4,
+        currentRound = 0,
+        phaseEndsAtMs = 0,
+        phaseRemainingSeconds = 0,
+        phaseDurationSeconds = 0;
+
+  bool get isFocus => active && phase == 'focus';
+  bool get isBreak => active && phase == 'break';
+
+  factory PomodoroInfo.fromMap(Map<dynamic, dynamic>? map) {
+    if (map == null) return const PomodoroInfo.inactive();
+    final active = map['active'] == true;
+    final phase = (map['phase'] as String?) ?? 'none';
+    return PomodoroInfo(
+      active: active,
+      phase: active ? phase : 'none',
+      focusMinutes: ((map['focusMinutes'] as num?)?.toInt() ?? 25).clamp(1, 180),
+      breakMinutes: ((map['breakMinutes'] as num?)?.toInt() ?? 5).clamp(1, 60),
+      totalRounds: ((map['totalRounds'] as num?)?.toInt() ?? 4).clamp(1, 12),
+      currentRound: ((map['currentRound'] as num?)?.toInt() ?? 0).clamp(0, 12),
+      phaseEndsAtMs: (map['phaseEndsAtMs'] as num?)?.toInt() ?? 0,
+      phaseRemainingSeconds:
+          ((map['phaseRemainingSeconds'] as num?)?.toInt() ?? 0)
+              .clamp(0, 99999999),
+      phaseDurationSeconds:
+          ((map['phaseDurationSeconds'] as num?)?.toInt() ?? 0)
+              .clamp(0, 99999999),
+    );
+  }
+}
+
 class LockStateSnapshot {
   final bool isLocked;
   final String mode;
@@ -458,6 +517,7 @@ class LockStateSnapshot {
   final List<SessionHistoryItem> history;
   final FocusStats stats;
   final List<AutoLockSchedule> schedules;
+  final PomodoroInfo pomodoro;
   final bool screenPinningEnabled;
   final String themeMode;
   final int serverNowMs;
@@ -481,6 +541,7 @@ class LockStateSnapshot {
     required this.history,
     required this.stats,
     this.schedules = const [],
+    this.pomodoro = const PomodoroInfo.inactive(),
     required this.screenPinningEnabled,
     required this.themeMode,
     required this.serverNowMs,
@@ -507,6 +568,7 @@ class LockStateSnapshot {
       history: const [],
       stats: FocusStats.fromMap(null),
       schedules: const [],
+      pomodoro: const PomodoroInfo.inactive(),
       screenPinningEnabled: true,
       themeMode: 'dark',
       serverNowMs: now,
@@ -554,6 +616,7 @@ class LockStateSnapshot {
           .whereType<Map<dynamic, dynamic>>()
           .map(AutoLockSchedule.fromMap)
           .toList(),
+      pomodoro: PomodoroInfo.fromMap(map['pomodoro'] as Map<dynamic, dynamic>?),
       screenPinningEnabled: settings?['screenPinningEnabled'] != false,
       themeMode: (settings?['themeMode'] as String?) ?? 'dark',
       serverNowMs: (map['serverNowMs'] as num?)?.toInt() ??
@@ -595,6 +658,10 @@ class LockController extends ChangeNotifier {
   bool _refreshing = false;
   String _selectedMode = 'full_phone';
   int _durationMinutes = 60;
+  bool _pomodoroEnabled = false;
+  int _pomodoroFocusMinutes = 25;
+  int _pomodoroBreakMinutes = 5;
+  int _pomodoroTotalRounds = 4;
   final Set<String> _selectedPackages = {};
   final Set<String> _allowedNotificationPackages = {};
   bool _allowedDirty = false;
@@ -609,6 +676,14 @@ class LockController extends ChangeNotifier {
   bool get loading => _loading;
   String get selectedMode => _selectedMode;
   int get durationMinutes => _durationMinutes;
+  bool get pomodoroEnabled => _pomodoroEnabled;
+  int get pomodoroFocusMinutes => _pomodoroFocusMinutes;
+  int get pomodoroBreakMinutes => _pomodoroBreakMinutes;
+  int get pomodoroTotalRounds => _pomodoroTotalRounds;
+  int get pomodoroTotalMinutes =>
+      (_pomodoroFocusMinutes * _pomodoroTotalRounds) +
+      (_pomodoroBreakMinutes *
+          (_pomodoroTotalRounds > 1 ? _pomodoroTotalRounds - 1 : 0));
   Set<String> get selectedPackages => _selectedPackages;
   Set<String> get allowedNotificationPackages => _allowedNotificationPackages;
 
@@ -618,6 +693,12 @@ class LockController extends ChangeNotifier {
   int get liveRemainingSeconds {
     if (!_state.isLocked) return 0;
     return (_state.remainingSeconds - elapsedSinceSyncSec).clamp(0, 99999999);
+  }
+
+  int get livePomodoroBreakRemainingSeconds {
+    if (!state.pomodoro.isBreak) return 0;
+    return (state.pomodoro.phaseRemainingSeconds - elapsedSinceSyncSec)
+        .clamp(0, 99999999);
   }
 
   int get liveWaitRemainingSeconds {
@@ -639,6 +720,26 @@ class LockController extends ChangeNotifier {
 
   void setDurationMinutes(int minutes) {
     _durationMinutes = minutes.clamp(1, 7 * 24 * 60);
+    notifyListeners();
+  }
+
+  void setPomodoroEnabled(bool enabled) {
+    _pomodoroEnabled = enabled;
+    notifyListeners();
+  }
+
+  void setPomodoroFocusMinutes(int minutes) {
+    _pomodoroFocusMinutes = minutes.clamp(1, 180);
+    notifyListeners();
+  }
+
+  void setPomodoroBreakMinutes(int minutes) {
+    _pomodoroBreakMinutes = minutes.clamp(1, 60);
+    notifyListeners();
+  }
+
+  void setPomodoroTotalRounds(int rounds) {
+    _pomodoroTotalRounds = rounds.clamp(1, 12);
     notifyListeners();
   }
 
@@ -715,18 +816,22 @@ class LockController extends ChangeNotifier {
   }
 
   void tick() {
-    if (_state.isLocked) {
+    if (state.isLocked) {
       if (liveRemainingSeconds == 0) {
         refresh();
         return;
       }
-      if (_state.breakInfo.waitRemainingSeconds > 0 &&
+      if (state.breakInfo.waitRemainingSeconds > 0 &&
           liveWaitRemainingSeconds == 0) {
         refresh();
         return;
       }
     }
-    if (_state.emergency.earnCooldownRemainingSeconds > 0 &&
+    if (state.pomodoro.isBreak && livePomodoroBreakRemainingSeconds == 0) {
+      refresh();
+      return;
+    }
+    if (state.emergency.earnCooldownRemainingSeconds > 0 &&
         liveEarnCooldownSeconds == 0) {
       refresh();
       return;
@@ -817,6 +922,10 @@ class LockController extends ChangeNotifier {
         'blockedNames': blockedNames,
         'allowedNotificationPackages': _allowedNotificationPackages.toList(),
         'allowedNotificationNames': _resolveAllowedNotificationNames(),
+        'pomodoroEnabled': _pomodoroEnabled,
+        'pomodoroFocusMinutes': _pomodoroFocusMinutes,
+        'pomodoroBreakMinutes': _pomodoroBreakMinutes,
+        'pomodoroTotalRounds': _pomodoroTotalRounds,
       });
       await refresh();
       return ActionResult(
@@ -825,6 +934,34 @@ class LockController extends ChangeNotifier {
       );
     } on MissingPluginException {
       return const ActionResult(ok: false, error: 'Native lock unavailable in test');
+    }
+  }
+
+  Future<ActionResult> skipPomodoroBreak() async {
+    try {
+      final res =
+          await _channel.invokeMapMethod<dynamic, dynamic>('skipPomodoroBreak');
+      await refresh();
+      return ActionResult(
+        ok: res?['ok'] == true,
+        error: res?['error'] as String?,
+      );
+    } on MissingPluginException {
+      return const ActionResult(ok: false, error: 'Unavailable');
+    }
+  }
+
+  Future<ActionResult> stopPomodoroSession() async {
+    try {
+      final res =
+          await _channel.invokeMapMethod<dynamic, dynamic>('stopPomodoroSession');
+      await refresh();
+      return ActionResult(
+        ok: res?['ok'] == true,
+        error: res?['error'] as String?,
+      );
+    } on MissingPluginException {
+      return const ActionResult(ok: false, error: 'Unavailable');
     }
   }
 

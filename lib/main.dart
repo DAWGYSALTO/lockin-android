@@ -43,7 +43,7 @@ class _LockInAppState extends State<LockInApp> with WidgetsBindingObserver {
     _controller.refresh();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       _controller.tick();
-      if (_controller.state.isLocked) {
+      if (_controller.state.isLocked || _controller.state.pomodoro.isBreak) {
         _lockedPollSeconds += 1;
         if (_lockedPollSeconds >= 3) {
           _lockedPollSeconds = 0;

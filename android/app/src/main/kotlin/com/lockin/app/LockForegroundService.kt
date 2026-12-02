@@ -1,5 +1,6 @@
 package com.lockin.app
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -16,9 +17,11 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
@@ -31,29 +34,72 @@ class LockForegroundService : Service() {
     private var windowManager: WindowManager? = null
     private var overlayView: View? = null
     private var overlayCountdownText: TextView? = null
+    private var lastNotifUpdateElapsedMs = 0L
 
     private val ticker = object : Runnable {
         override fun run() {
-            if (LockStateStore.reconcileExpiration(this@LockForegroundService)) {
+            val transition = LockStateStore.reconcileSession(this@LockForegroundService)
+            when (transition) {
+                LockStateStore.ReconcileResult.SESSION_COMPLETED -> {
+                    removeOverlay()
+                    LockNotificationListenerService.onLockEnded(this@LockForegroundService)
+                    postCompletionNotification()
+                    MainActivity.onLockStateUpdatedFromService()
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                    return
+                }
+                LockStateStore.ReconcileResult.ENTERED_BREAK -> {
+                    removeOverlay()
+                    LockNotificationListenerService.onLockEnded(this@LockForegroundService)
+                    postPomodoroBreakNotification()
+                    MainActivity.onLockStateUpdatedFromService()
+                }
+                LockStateStore.ReconcileResult.ENTERED_FOCUS -> {
+                    LockNotificationListenerService.onLockStarted(this@LockForegroundService)
+                    postPomodoroFocusNotification()
+                    MainActivity.onLockStateUpdatedFromService()
+                    if (LockStateStore.getMode(this@LockForegroundService) == "full_phone") {
+                        showOverlayView()
+                        launchMainActivityFromService()
+                    }
+                }
+                LockStateStore.ReconcileResult.NONE -> Unit
+            }
+
+            if (!LockStateStore.hasActiveSession(this@LockForegroundService)) {
                 removeOverlay()
-                LockNotificationListenerService.onLockEnded(this@LockForegroundService)
-                postCompletionNotification()
+                MainActivity.onLockStateUpdatedFromService()
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return
             }
 
-            if (!LockStateStore.isLocked(this@LockForegroundService)) {
+            val isLocked = LockStateStore.isLocked(this@LockForegroundService)
+            if (isLocked && LockStateStore.getMode(this@LockForegroundService) == "full_phone") {
+                val safeForeground = isMainActivityResumed &&
+                    isMainActivityFullscreen &&
+                    (isMainActivityFocused || isWithinLockTaskGrace())
+                val inDialer = isWithinEmergencyDialerGrace() ||
+                    LockAccessibilityService.isSafeCallPackageInForeground
+                if (!safeForeground && !inDialer && overlayView == null && Settings.canDrawOverlays(this@LockForegroundService)) {
+                    showOverlayView()
+                }
+            } else if (!isLocked && overlayView != null) {
                 removeOverlay()
-                stopSelf()
-                return
             }
 
             val remainingSec = max(0L, (LockStateStore.getRemainingMs(this@LockForegroundService) + 999L) / 1000L)
             val formatted = formatDurationClock(remainingSec)
             overlayCountdownText?.text = formatted
-            updateOngoingNotification(formatted)
 
-            handler.postDelayed(this, 1000L)
+            val nowElapsed = SystemClock.elapsedRealtime()
+            if (lastNotifUpdateElapsedMs == 0L || nowElapsed - lastNotifUpdateElapsedMs >= 1000L) {
+                lastNotifUpdateElapsedMs = nowElapsed
+                updateOngoingNotification(formatted)
+            }
+
+            handler.postDelayed(this, WATCHDOG_INTERVAL_MS)
         }
     }
 
@@ -77,12 +123,15 @@ class LockForegroundService : Service() {
                 }
             }
             ACTION_HIDE_OVERLAY -> {
-                removeOverlay()
+                if (isMainActivityResumed && isMainActivityFullscreen) {
+                    removeOverlay()
+                }
             }
         }
 
-        if (!LockStateStore.isLocked(this)) {
+        if (!LockStateStore.hasActiveSession(this)) {
             removeOverlay()
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -100,6 +149,16 @@ class LockForegroundService : Service() {
         return START_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (LockStateStore.isLocked(this) && LockStateStore.getMode(this) == "full_phone") {
+            isMainActivityResumed = false
+            isMainActivityFocused = false
+            isMainActivityFullscreen = false
+            showOverlayView()
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         handler.removeCallbacks(ticker)
         removeOverlay()
@@ -107,6 +166,22 @@ class LockForegroundService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun launchMainActivityFromService() {
+        runCatching {
+            val am = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
+            am?.appTasks?.firstOrNull()?.moveToFront()
+        }
+        val launch = Intent(this, MainActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+            )
+        }
+        runCatching { startActivity(launch) }
+    }
 
     private fun showOverlayView() {
         if (overlayView != null) return
@@ -116,9 +191,21 @@ class LockForegroundService : Service() {
         val density = resources.displayMetrics.density
         fun dp(v: Int): Int = (v * density).toInt()
 
-        val root = LinearLayout(this).apply {
+        val root = object : LinearLayout(this) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.keyCode == KeyEvent.KEYCODE_BACK ||
+                    event.keyCode == KeyEvent.KEYCODE_APP_SWITCH
+                ) {
+                    return true
+                }
+                return super.dispatchKeyEvent(event)
+            }
+        }.apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
+            isFocusable = true
+            isFocusableInTouchMode = true
+            isClickable = true
             setBackgroundColor(Color.parseColor("#F5050609"))
             setPadding(dp(28), dp(48), dp(28), dp(48))
         }
@@ -164,11 +251,12 @@ class LockForegroundService : Service() {
                 cornerRadius = dp(999).toFloat()
             }
             setOnClickListener {
-                removeOverlay()
-                val launch = Intent(this@LockForegroundService, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                }
-                startActivity(launch)
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastReturnTapElapsedMs < 450L) return@setOnClickListener
+                lastReturnTapElapsedMs = now
+                clearEmergencyDialerGrace()
+                // Overlay stays anchored until MainActivity confirms it is fullscreen.
+                launchMainActivityFromService()
             }
         }
 
@@ -179,6 +267,7 @@ class LockForegroundService : Service() {
             gravity = Gravity.CENTER
             setPadding(dp(20), dp(16), dp(20), dp(16))
             setOnClickListener {
+                markEmergencyDialerGrace(4500L)
                 removeOverlay()
                 val dial = Intent(Intent.ACTION_DIAL).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -207,15 +296,21 @@ class LockForegroundService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.CENTER
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
 
         runCatching {
             wm.addView(root, params)
             overlayView = root
+            isOverlayShowing = true
         }
     }
 
     private fun removeOverlay() {
+        isOverlayShowing = false
         val view = overlayView ?: return
         runCatching { windowManager?.removeViewImmediate(view) }
         overlayView = null
@@ -259,16 +354,24 @@ class LockForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val modeLabel = if (LockStateStore.getMode(this) == "full_phone") {
-            "Phone locked"
+        val info = LockStateStore.getOngoingBannerInfo(this)
+        val title: String
+        val body: String
+        if (info.pomodoroActive && info.pomodoroPhase == "break") {
+            title = "LockIn · Break $clockStr"
+            body = "Round ${info.currentRound + 1} of ${info.totalRounds} starts next"
+        } else if (info.pomodoroActive) {
+            title = "LockIn · $clockStr remaining"
+            body = "Pomodoro round ${info.currentRound} of ${info.totalRounds}"
         } else {
-            "Apps locked"
+            title = "LockIn · $clockStr remaining"
+            body = if (info.mode == "full_phone") "Phone locked" else "Apps locked"
         }
 
         return Notification.Builder(this, CHANNEL_ONGOING)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-            .setContentTitle("LockIn · $clockStr remaining")
-            .setContentText(modeLabel)
+            .setContentTitle(title)
+            .setContentText(body)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openIntent)
@@ -281,6 +384,32 @@ class LockForegroundService : Service() {
     }
 
     private fun postCompletionNotification() {
+        postAlertNotification(
+            id = NOTIF_COMPLETE_ID,
+            title = "Focus Lock Complete",
+            text = "Your phone is unlocked."
+        )
+    }
+
+    private fun postPomodoroBreakNotification() {
+        val info = LockStateStore.getOngoingBannerInfo(this)
+        postAlertNotification(
+            id = NOTIF_COMPLETE_ID,
+            title = "Break Time · ${info.breakMinutes}m",
+            text = "Round ${info.currentRound} of ${info.totalRounds} complete. Phone unlocked for break."
+        )
+    }
+
+    private fun postPomodoroFocusNotification() {
+        val info = LockStateStore.getOngoingBannerInfo(this)
+        postAlertNotification(
+            id = NOTIF_COMPLETE_ID,
+            title = "Focus Round ${info.currentRound} Started",
+            text = "${info.focusMinutes}m focus block is now active."
+        )
+    }
+
+    private fun postAlertNotification(id: Int, title: String, text: String) {
         val nm = getSystemService(NotificationManager::class.java) ?: return
         val openIntent = PendingIntent.getActivity(
             this,
@@ -290,12 +419,12 @@ class LockForegroundService : Service() {
         )
         val notif = Notification.Builder(this, CHANNEL_COMPLETE)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-            .setContentTitle("Focus Lock Complete")
-            .setContentText("Your phone is unlocked.")
+            .setContentTitle(title)
+            .setContentText(text)
             .setAutoCancel(true)
             .setContentIntent(openIntent)
             .build()
-        nm.notify(NOTIF_COMPLETE_ID, notif)
+        nm.notify(id, notif)
     }
 
     private fun formatDurationClock(totalSec: Long): String {
@@ -315,11 +444,55 @@ class LockForegroundService : Service() {
         private const val CHANNEL_COMPLETE = "lockin_complete"
         private const val NOTIF_ONGOING_ID = 1001
         private const val NOTIF_COMPLETE_ID = 1002
+        private const val WATCHDOG_INTERVAL_MS = 400L
 
         const val ACTION_START = "com.lockin.app.START"
         const val ACTION_STOP = "com.lockin.app.STOP"
         const val ACTION_SHOW_OVERLAY = "com.lockin.app.SHOW_OVERLAY"
         const val ACTION_HIDE_OVERLAY = "com.lockin.app.HIDE_OVERLAY"
+
+        @Volatile
+        var isMainActivityResumed: Boolean = false
+
+        @Volatile
+        var isMainActivityFocused: Boolean = false
+
+        @Volatile
+        var isMainActivityFullscreen: Boolean = false
+
+        @Volatile
+        var isOverlayShowing: Boolean = false
+
+        @Volatile
+        var lockTaskPromptGraceUntilElapsedMs: Long = 0L
+
+        @Volatile
+        var emergencyDialerGraceUntilElapsedMs: Long = 0L
+
+        @Volatile
+        var lastReturnTapElapsedMs: Long = 0L
+
+        fun markLockTaskPromptGrace(durationMs: Long = 5000L) {
+            lockTaskPromptGraceUntilElapsedMs = SystemClock.elapsedRealtime() + durationMs
+        }
+
+        fun clearLockTaskPromptGrace() {
+            lockTaskPromptGraceUntilElapsedMs = 0L
+        }
+
+        fun markEmergencyDialerGrace(durationMs: Long = 4500L) {
+            emergencyDialerGraceUntilElapsedMs = SystemClock.elapsedRealtime() + durationMs
+        }
+
+        fun clearEmergencyDialerGrace() {
+            emergencyDialerGraceUntilElapsedMs = 0L
+        }
+
+        fun isWithinLockTaskGrace(): Boolean =
+            SystemClock.elapsedRealtime() < lockTaskPromptGraceUntilElapsedMs
+
+        fun isWithinEmergencyDialerGrace(): Boolean =
+            SystemClock.elapsedRealtime() < emergencyDialerGraceUntilElapsedMs
 
         fun start(context: Context) {
             val intent = Intent(context, LockForegroundService::class.java).apply {
@@ -343,7 +516,11 @@ class LockForegroundService : Service() {
             val intent = Intent(context, LockForegroundService::class.java).apply {
                 action = ACTION_SHOW_OVERLAY
             }
-            runCatching { context.startService(intent) }
+            runCatching { context.startService(intent) }.onFailure {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    runCatching { context.startForegroundService(intent) }
+                }
+            }
         }
 
         fun hideOverlay(context: Context) {

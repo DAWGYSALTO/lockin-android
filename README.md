@@ -4,7 +4,8 @@ A minimalist, Liquid-Glass Android focus lockbox built with Flutter and native K
 
 ## Features
 
-- **Full Phone & Selected Apps Lock:** Uses immersive sticky fullscreen + native Android Screen Pinning (`startLockTask`) for low-permission Full Phone locking, or optional Accessibility + Overlay shield for locking selected apps.
+- **Full Phone & Selected Apps Lock:** Uses immersive sticky fullscreen + native Android Screen Pinning (`startLockTask`) with fullscreen/window metrics verification, non-removable full-screen overlay protection, Direct Boot / reboot-safe recovery (`BOOT_COUNT`), and multi-OEM Settings/PackageInstaller anti-tamper guards.
+- **Pomodoro Focus & Breaks:** Optional Pomodoro cycle mode (`Focus`, `Break`, `Rounds`) that alternates locked focus blocks with automatic unlocked break countdowns, live notifications, `Start Next Round` skip, and safe break-time `End Pomodoro` exit.
 - **Notification Filtering & Read-Only Cards:** Snoozes distracting notifications during a lock, restores them automatically when unlocked, and renders chosen allowlisted apps as read-only glass cards (no Reply/Open actions).
 - **Chameleon Cipher Lock:** Early unlock barrier featuring 3 colored numbered arcs, non-repeating mutating cognitive rules (Stroop traps, mental math, logic filters), variable spin physics, ghost fading, 4 tries max (10 fails/try), and escalating cooldowns (`5m -> 10m -> 20m -> lockout`).
 - **Auto-Lock Schedules & Class Lock:** Exact Start-to-End minute scheduling up to 40 weekly slots via `AlarmManager`, with optional **Strict Class Lock** (Emergency Open only).

@@ -5,34 +5,66 @@ import android.content.Intent
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 
 class LockAccessibilityService : AccessibilityService() {
 
     private var lastRedirectElapsedMs = 0L
+    private var lastActionElapsedMs = 0L
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        if (LockStateStore.isUserUnlocked(this) && LockStateStore.hasActiveSession(this)) {
+            LockForegroundService.start(this)
+            if (LockStateStore.isLocked(this) && LockStateStore.getMode(this) == "full_phone") {
+                LockForegroundService.showOverlay(this)
+            }
+        }
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        if (!LockStateStore.isLocked(this)) return
+        if (!LockStateStore.isLocked(this)) {
+            isSafeCallPackageInForeground = false
+            return
+        }
 
         val pkg = event.packageName?.toString() ?: return
-        if (SAFE_PACKAGES.contains(pkg)) return
+        val isCallSafe = CALL_SAFE_PACKAGES.contains(pkg)
+        isSafeCallPackageInForeground = isCallSafe
+        if (!isCallSafe && pkg != "com.lockin.app") {
+            LockForegroundService.clearEmergencyDialerGrace()
+        }
 
         val mode = LockStateStore.getMode(this)
         if (mode == "full_phone") {
-            enforceLockScreen()
+            if (isCallSafe) return
+
+            if (pkg == "com.lockin.app" || pkg == "com.android.systemui") {
+                val disallowedWindowPkg = hasDisallowedApplicationWindow() ?: return
+                enforceLockScreen(
+                    isSettingsOrInstaller = SETTINGS_AND_INSTALLER_PACKAGES.contains(disallowedWindowPkg)
+                )
+                return
+            }
+
+            enforceLockScreen(
+                isSettingsOrInstaller = SETTINGS_AND_INSTALLER_PACKAGES.contains(pkg)
+            )
             return
         }
 
-        // Selected Apps mode: block listed packages and guard Settings against force-stop / uninstall
+        if (SAFE_PACKAGES.contains(pkg)) return
+
+        // Selected Apps mode: block listed packages and guard Settings/Installer against tampering.
         val blocked = LockStateStore.getBlockedPackages(this)
         if (blocked.contains(pkg)) {
-            enforceLockScreen()
+            enforceLockScreen(isSettingsOrInstaller = false)
             return
         }
 
-        if (SETTINGS_PACKAGES.contains(pkg) && isTamperingWithLockIn(rootInActiveWindow, event)) {
-            performGlobalAction(GLOBAL_ACTION_BACK)
-            enforceLockScreen()
+        if (SETTINGS_AND_INSTALLER_PACKAGES.contains(pkg) && isTamperingWithLockIn(rootInActiveWindow, event)) {
+            enforceLockScreen(isSettingsOrInstaller = true)
         }
     }
 
@@ -40,16 +72,47 @@ class LockAccessibilityService : AccessibilityService() {
         // Required override
     }
 
-    private fun enforceLockScreen() {
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastRedirectElapsedMs < 350L) return
-        lastRedirectElapsedMs = now
+    private fun hasDisallowedApplicationWindow(): String? {
+        val winList = runCatching { windows }.getOrNull() ?: return null
+        for (win in winList) {
+            if (win.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            val rootPkg = runCatching { win.root?.packageName?.toString() }.getOrNull() ?: continue
+            if (!SAFE_PACKAGES.contains(rootPkg)) {
+                return rootPkg
+            }
+        }
+        return null
+    }
 
-        if (LockStateStore.getMode(this) == "full_phone") {
-            LockForegroundService.showOverlay(this)
-        } else {
+    private fun enforceLockScreen(isSettingsOrInstaller: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        val fullPhone = LockStateStore.getMode(this) == "full_phone"
+
+        if (fullPhone) {
+            // Raise the overlay without throttling so rapid window switches cannot open a 1-tap gap.
+            if (!LockForegroundService.isOverlayShowing) {
+                LockForegroundService.showOverlay(this)
+            }
+            if (isSettingsOrInstaller) {
+                if (now - lastActionElapsedMs >= 150L) {
+                    lastActionElapsedMs = now
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                }
+            } else if (now - lastActionElapsedMs >= 250L) {
+                lastActionElapsedMs = now
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            }
+        } else if (now - lastActionElapsedMs >= 180L) {
+            lastActionElapsedMs = now
+            if (isSettingsOrInstaller) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+            }
             performGlobalAction(GLOBAL_ACTION_HOME)
         }
+
+        if (now - lastRedirectElapsedMs < 450L) return
+        lastRedirectElapsedMs = now
 
         val intent = Intent(this, MainActivity::class.java).apply {
             addFlags(
@@ -62,16 +125,22 @@ class LockAccessibilityService : AccessibilityService() {
     }
 
     private fun isTamperingWithLockIn(root: AccessibilityNodeInfo?, event: AccessibilityEvent): Boolean {
-        val eventText = event.text.joinToString(" ").lowercase()
-        if (eventText.contains("lockin")) return true
+        val eventText = buildString {
+            append(event.text.joinToString(" "))
+            event.contentDescription?.let { append(' ').append(it) }
+        }.lowercase()
+        if (eventText.contains("lockin") || eventText.contains("com.lockin.app")) return true
         if (root == null) return false
         return containsLockInText(root, 0)
     }
 
     private fun containsLockInText(node: AccessibilityNodeInfo, depth: Int): Boolean {
-        if (depth > 8) return false
+        if (depth > 10) return false
         val txt = node.text?.toString()?.lowercase()
-        if (txt != null && (txt.contains("lockin") || txt.contains("com.lockin.app"))) {
+        val desc = node.contentDescription?.toString()?.lowercase()
+        if ((txt != null && (txt.contains("lockin") || txt.contains("com.lockin.app"))) ||
+            (desc != null && (desc.contains("lockin") || desc.contains("com.lockin.app")))
+        ) {
             return true
         }
         for (i in 0 until node.childCount) {
@@ -82,8 +151,10 @@ class LockAccessibilityService : AccessibilityService() {
     }
 
     companion object {
-        private val SAFE_PACKAGES = setOf(
-            "com.lockin.app",
+        @Volatile
+        var isSafeCallPackageInForeground: Boolean = false
+
+        private val CALL_SAFE_PACKAGES = setOf(
             "com.android.phone",
             "com.android.server.telecom",
             "com.android.dialer",
@@ -91,14 +162,29 @@ class LockAccessibilityService : AccessibilityService() {
             "com.samsung.android.dialer",
             "com.samsung.android.incallui",
             "com.android.incallui",
-            "com.android.emergency",
+            "com.android.emergency"
+        )
+
+        private val SAFE_PACKAGES = CALL_SAFE_PACKAGES + setOf(
+            "com.lockin.app",
             "com.android.systemui"
         )
 
-        private val SETTINGS_PACKAGES = setOf(
+        private val SETTINGS_AND_INSTALLER_PACKAGES = setOf(
             "com.android.settings",
+            "com.android.packageinstaller",
+            "com.google.android.packageinstaller",
+            "com.samsung.android.packageinstaller",
+            "com.miui.packageinstaller",
+            "com.oplus.appdetail",
+            "com.coloros.appdetail",
             "com.miui.securitycenter",
-            "com.samsung.android.lool"
+            "com.samsung.android.lool",
+            "com.coloros.safecenter",
+            "com.oplus.safecenter",
+            "com.iqoo.secure",
+            "com.vivo.permissionmanager",
+            "com.huawei.systemmanager"
         )
     }
 }

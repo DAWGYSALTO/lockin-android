@@ -61,6 +61,10 @@ class LockedScreen extends StatelessWidget {
                                 serverNowMs: state.serverNowMs,
                                 modeLabel: modeLabel,
                               ),
+                              if (state.pomodoro.isFocus) ...[
+                                const SizedBox(height: 14),
+                                _PomodoroRoundPill(pomodoro: state.pomodoro),
+                              ],
                               if (state.emergencyOnly) ...[
                                 const SizedBox(height: 16),
                                 const _EmergencyOnlyPill(),
@@ -102,6 +106,10 @@ class LockedScreen extends StatelessWidget {
                               serverNowMs: state.serverNowMs,
                               modeLabel: modeLabel,
                             ),
+                            if (state.pomodoro.isFocus) ...[
+                              const SizedBox(height: 14),
+                              _PomodoroRoundPill(pomodoro: state.pomodoro),
+                            ],
                             if (state.emergencyOnly) ...[
                               const SizedBox(height: 14),
                               const _EmergencyOnlyPill(),
@@ -244,6 +252,50 @@ class LockedScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _PomodoroRoundPill extends StatelessWidget {
+  final PomodoroInfo pomodoro;
+
+  const _PomodoroRoundPill({required this.pomodoro});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = GlassPalette.of(context, locked: true);
+    final label = pomodoro.currentRound < pomodoro.totalRounds
+        ? 'Pomodoro · Round ${pomodoro.currentRound} of ${pomodoro.totalRounds} · ${pomodoro.breakMinutes}m break next'
+        : 'Pomodoro · Final Round ${pomodoro.currentRound} of ${pomodoro.totalRounds}';
+
+    return GlassSurface(
+      locked: true,
+      borderRadius: 999,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            CupertinoIcons.timer,
+            size: 14,
+            color: p.accent,
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: p.accent,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

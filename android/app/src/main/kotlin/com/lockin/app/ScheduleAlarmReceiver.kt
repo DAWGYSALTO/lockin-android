@@ -18,7 +18,7 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
 
         if (schedule == null) return
         val enabled = schedule["enabled"] as? Boolean ?: false
-        if (!enabled || LockStateStore.isLocked(context)) return
+        if (!enabled || LockStateStore.hasActiveSession(context)) return
 
         val mode = schedule["mode"] as? String ?: "full_phone"
         val durationMinutes = (schedule["durationMinutes"] as? Number)?.toInt() ?: 60

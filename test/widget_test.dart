@@ -23,6 +23,8 @@ class _TestLockController extends LockController {
   bool useEmergencyOpenCalled = false;
   bool awardEmergencyOpenCalled = false;
   bool recordEarnFailedCalled = false;
+  bool skipPomodoroBreakCalled = false;
+  bool stopPomodoroSessionCalled = false;
 
   _TestLockController(
     this._customState, {
@@ -84,6 +86,7 @@ class _TestLockController extends LockController {
     BreakInfo? breakInfo,
     EmergencyInfo? emergency,
     List<AutoLockSchedule>? schedules,
+    PomodoroInfo? pomodoro,
   }) {
     final now = DateTime.now().millisecondsSinceEpoch;
     _customState = LockStateSnapshot(
@@ -105,6 +108,7 @@ class _TestLockController extends LockController {
       history: const [],
       stats: FocusStats.fromMap(null),
       schedules: schedules ?? _customState.schedules,
+      pomodoro: pomodoro ?? _customState.pomodoro,
       screenPinningEnabled: true,
       themeMode: 'dark',
       serverNowMs: now,
@@ -251,6 +255,37 @@ class _TestLockController extends LockController {
   Future<ActionResult> recordEarnChallengeFailed() async {
     recordEarnFailedCalled = true;
     return const ActionResult(ok: true, cooldownSeconds: 120);
+  }
+
+  @override
+  Future<ActionResult> skipPomodoroBreak() async {
+    skipPomodoroBreakCalled = true;
+    final nextRound = (_customState.pomodoro.currentRound + 1)
+        .clamp(1, _customState.pomodoro.totalRounds);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final focusSec = _customState.pomodoro.focusMinutes * 60;
+    setLocked(
+      true,
+      pomodoro: PomodoroInfo(
+        active: true,
+        phase: 'focus',
+        focusMinutes: _customState.pomodoro.focusMinutes,
+        breakMinutes: _customState.pomodoro.breakMinutes,
+        totalRounds: _customState.pomodoro.totalRounds,
+        currentRound: nextRound,
+        phaseEndsAtMs: now + focusSec * 1000,
+        phaseRemainingSeconds: focusSec,
+        phaseDurationSeconds: focusSec,
+      ),
+    );
+    return const ActionResult(ok: true);
+  }
+
+  @override
+  Future<ActionResult> stopPomodoroSession() async {
+    stopPomodoroSessionCalled = true;
+    setLocked(false, pomodoro: const PomodoroInfo.inactive());
+    return const ActionResult(ok: true);
   }
 }
 
@@ -1470,6 +1505,178 @@ void main() {
       expect(controller.loadScreenTimeCalls, contains(30));
       expect(controller.screenTime.days.length, 30);
       expect(find.text('Today · Nov 30'), findsOneWidget);
+    });
+  });
+
+  group('Pomodoro mode model & widget tests', () {
+    test('PomodoroInfo.fromMap, LockStateSnapshot, and controller total time compute cleanly', () {
+      const inactive = PomodoroInfo.inactive();
+      expect(inactive.active, isFalse);
+      expect(inactive.phase, 'none');
+      expect(inactive.isFocus, isFalse);
+      expect(inactive.isBreak, isFalse);
+
+      final focusSnap = LockStateSnapshot.fromMap({
+        'isLocked': true,
+        'pomodoro': {
+          'active': true,
+          'phase': 'focus',
+          'focusMinutes': 45,
+          'breakMinutes': 10,
+          'totalRounds': 3,
+          'currentRound': 2,
+          'phaseEndsAtMs': 1700000000000,
+          'phaseRemainingSeconds': 1800,
+          'phaseDurationSeconds': 2700,
+        },
+      });
+      expect(focusSnap.pomodoro.active, isTrue);
+      expect(focusSnap.pomodoro.isFocus, isTrue);
+      expect(focusSnap.pomodoro.isBreak, isFalse);
+      expect(focusSnap.pomodoro.focusMinutes, 45);
+      expect(focusSnap.pomodoro.breakMinutes, 10);
+      expect(focusSnap.pomodoro.totalRounds, 3);
+      expect(focusSnap.pomodoro.currentRound, 2);
+      expect(focusSnap.pomodoro.phaseRemainingSeconds, 1800);
+
+      final ctrl = LockController();
+      expect(ctrl.pomodoroEnabled, isFalse);
+      expect(ctrl.pomodoroTotalMinutes, 115); // 4*25 + 3*5
+      ctrl.setPomodoroFocusMinutes(45);
+      ctrl.setPomodoroBreakMinutes(15);
+      ctrl.setPomodoroTotalRounds(3);
+      expect(ctrl.pomodoroTotalMinutes, 165); // 3*45 + 2*15
+    });
+
+    testWidgets('HomeScreen toggles Pomodoro breaks config card and restores timer picker cleanly', (tester) async {
+      final controller = _TestLockController(LockStateSnapshot.empty());
+      await tester.pumpWidget(LockInApp(controller: controller));
+      await tester.pump();
+
+      expect(find.text('Pomodoro breaks'), findsOneWidget);
+      expect(find.text('Focus blocks with timed breaks'), findsOneWidget);
+      expect(find.byType(CupertinoTimerPicker), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Pomodoro breaks'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Pomodoro breaks'));
+      await tester.pumpAndSettle();
+
+      expect(controller.pomodoroEnabled, isTrue);
+      expect(find.byType(CupertinoTimerPicker), findsNothing);
+      expect(find.text('Pomodoro Cycle'), findsOneWidget);
+      expect(find.text('Total 1h 55m'), findsOneWidget);
+      expect(find.text('Start Pomodoro · 4×25m'), findsOneWidget);
+      expect(find.text('25m focus · 5m break · 4 rounds'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('45m'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('45m'));
+      await tester.pump();
+
+      await tester.ensureVisible(find.text('6'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('6'));
+      await tester.pump();
+
+      expect(find.text('Start Pomodoro · 6×45m'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Pomodoro breaks'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Pomodoro breaks'));
+      await tester.pumpAndSettle();
+
+      expect(controller.pomodoroEnabled, isFalse);
+      expect(find.byType(CupertinoTimerPicker), findsOneWidget);
+      expect(find.text('Lock Phone · 1h'), findsOneWidget);
+    });
+
+    testWidgets('LockedScreen shows Pomodoro round pill during focus phase without changing unlock options', (tester) async {
+      final controller = _TestLockController(LockStateSnapshot.empty());
+      final now = DateTime.now().millisecondsSinceEpoch;
+      controller.setLocked(
+        true,
+        pomodoro: PomodoroInfo(
+          active: true,
+          phase: 'focus',
+          focusMinutes: 25,
+          breakMinutes: 5,
+          totalRounds: 4,
+          currentRound: 2,
+          phaseEndsAtMs: now + 900000,
+          phaseRemainingSeconds: 900,
+          phaseDurationSeconds: 1500,
+        ),
+      );
+
+      await tester.pumpWidget(LockInApp(controller: controller));
+      await tester.pump();
+
+      expect(find.text('Pomodoro · Round 2 of 4 · 5m break next'), findsOneWidget);
+      expect(find.text('Unlock Options'), findsOneWidget);
+      expect(find.text('Emergency Call'), findsOneWidget);
+    });
+
+    testWidgets('HomeScreen shows Pomodoro Break view during break and wires Start Next / End actions', (tester) async {
+      final controller = _TestLockController(LockStateSnapshot.empty());
+      final now = DateTime.now().millisecondsSinceEpoch;
+      controller.setLocked(
+        false,
+        pomodoro: PomodoroInfo(
+          active: true,
+          phase: 'break',
+          focusMinutes: 25,
+          breakMinutes: 5,
+          totalRounds: 4,
+          currentRound: 1,
+          phaseEndsAtMs: now + 300000,
+          phaseRemainingSeconds: 300,
+          phaseDurationSeconds: 300,
+        ),
+      );
+
+      await tester.pumpWidget(LockInApp(controller: controller));
+      await tester.pump();
+
+      expect(find.text('Break · Round 1 of 4 done'), findsOneWidget);
+      expect(find.text('05:00'), findsOneWidget);
+      expect(find.text('Start Round 2 Now'), findsOneWidget);
+      expect(find.text('End Pomodoro'), findsOneWidget);
+
+      await tester.tap(find.text('Start Round 2 Now'));
+      await tester.pumpAndSettle();
+
+      expect(controller.skipPomodoroBreakCalled, isTrue);
+      expect(controller.state.isLocked, isTrue);
+      expect(find.text('Pomodoro · Round 2 of 4 · 5m break next'), findsOneWidget);
+
+      // Simulate Break Round 2 -> test End Pomodoro
+      controller.setLocked(
+        false,
+        pomodoro: PomodoroInfo(
+          active: true,
+          phase: 'break',
+          focusMinutes: 25,
+          breakMinutes: 5,
+          totalRounds: 4,
+          currentRound: 2,
+          phaseEndsAtMs: now + 300000,
+          phaseRemainingSeconds: 300,
+          phaseDurationSeconds: 300,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Break · Round 2 of 4 done'), findsOneWidget);
+      await tester.tap(find.text('End Pomodoro'));
+      await tester.pumpAndSettle();
+
+      expect(controller.stopPomodoroSessionCalled, isTrue);
+      expect(controller.state.isLocked, isFalse);
+      expect(controller.state.pomodoro.active, isFalse);
+      expect(find.text('Pomodoro breaks'), findsOneWidget);
     });
   });
 }
