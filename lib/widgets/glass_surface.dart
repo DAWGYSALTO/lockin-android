@@ -1,0 +1,319 @@
+import 'dart:ui';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import '../theme/glass_theme.dart';
+
+class GlassSurface extends StatelessWidget {
+  final Widget child;
+  final double borderRadius;
+  final EdgeInsetsGeometry? padding;
+  final bool elevated;
+  final bool locked;
+  final Color? tintOverride;
+
+  const GlassSurface({
+    super.key,
+    required this.child,
+    this.borderRadius = 26,
+    this.padding,
+    this.elevated = false,
+    this.locked = false,
+    this.tintOverride,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = GlassPalette.of(context, locked: locked);
+    final fill = tintOverride ?? (elevated ? p.glassElevated : p.glassFill);
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(borderRadius),
+            color: fill,
+            border: Border.all(
+              color: p.glassBorderTop.withValues(alpha: p.isDark ? 0.16 : 0.85),
+              width: 1,
+            ),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                fill.withValues(alpha: (fill.a + 0.04).clamp(0.0, 1.0)),
+                fill,
+              ],
+            ),
+          ),
+          child: padding != null ? Padding(padding: padding!, child: child) : child,
+        ),
+      ),
+    );
+  }
+}
+
+class GlassPillButton extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final bool primary;
+  final bool locked;
+  final bool danger;
+  final double minHeight;
+
+  const GlassPillButton({
+    super.key,
+    required this.child,
+    required this.onTap,
+    this.primary = false,
+    this.locked = false,
+    this.danger = false,
+    this.minHeight = 52,
+  });
+
+  @override
+  State<GlassPillButton> createState() => _GlassPillButtonState();
+}
+
+class _GlassPillButtonState extends State<GlassPillButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = GlassPalette.of(context, locked: widget.locked);
+    final disabled = widget.onTap == null;
+
+    Color bg;
+    Color fg;
+    Color border;
+
+    if (widget.primary) {
+      bg = widget.danger ? p.danger : p.ctaFill;
+      fg = widget.danger ? Colors.white : p.ctaInk;
+      border = Colors.transparent;
+    } else if (widget.danger) {
+      bg = p.danger.withValues(alpha: 0.14);
+      fg = p.danger;
+      border = p.danger.withValues(alpha: 0.35);
+    } else {
+      bg = p.glassElevated;
+      fg = p.textPrimary;
+      border = p.glassBorderTop.withValues(alpha: p.isDark ? 0.18 : 0.9);
+    }
+
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 160),
+      opacity: disabled ? 0.45 : 1.0,
+      child: AnimatedScale(
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
+        scale: _pressed && !disabled ? 0.97 : 1.0,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: disabled ? null : (_) => setState(() => _pressed = true),
+          onTapUp: disabled ? null : (_) => setState(() => _pressed = false),
+          onTapCancel: disabled ? null : () => setState(() => _pressed = false),
+          onTap: disabled
+              ? null
+              : () {
+                  HapticFeedback.lightImpact();
+                  widget.onTap?.call();
+                },
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: BackdropFilter(
+              filter: widget.primary
+                  ? ImageFilter.blur(sigmaX: 0, sigmaY: 0)
+                  : ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+              child: Container(
+                constraints: BoxConstraints(minHeight: widget.minHeight),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: border, width: 1),
+                ),
+                alignment: Alignment.center,
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(
+                    color: fg,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.2,
+                  ),
+                  child: IconTheme.merge(
+                    data: IconThemeData(color: fg, size: 18),
+                    child: widget.child,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<T?> showGlassSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withValues(alpha: 0.55),
+    builder: (ctx) {
+      final p = GlassPalette.of(ctx);
+      return Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+        child: ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 32, sigmaY: 32),
+            child: Container(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(ctx).height * 0.88,
+              ),
+              decoration: BoxDecoration(
+                color: p.isDark
+                    ? const Color(0xD912151C)
+                    : const Color(0xEBFFFFFF),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+                border: Border(
+                  top: BorderSide(
+                    color: p.glassBorderTop.withValues(alpha: p.isDark ? 0.22 : 1.0),
+                    width: 1,
+                  ),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: 10),
+                    Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        color: p.textTertiary.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
+                        child: builder(ctx),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+
+class GlassSegmentedOption<T> {
+  final T value;
+  final String label;
+
+  const GlassSegmentedOption({required this.value, required this.label});
+}
+
+class GlassSegmentedControl<T> extends StatelessWidget {
+  final List<GlassSegmentedOption<T>> options;
+  final T value;
+  final ValueChanged<T> onChanged;
+
+  const GlassSegmentedControl({
+    super.key,
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = GlassPalette.of(context);
+    final index = options.indexWhere((o) => o.value == value).clamp(0, options.length - 1);
+
+    return GlassSurface(
+      borderRadius: 999,
+      padding: const EdgeInsets.all(4),
+      child: SizedBox(
+        height: 40,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final itemWidth = constraints.maxWidth / options.length;
+            return Stack(
+              children: [
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutCubic,
+                  left: index * itemWidth,
+                  top: 0,
+                  bottom: 0,
+                  width: itemWidth,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: p.isDark
+                          ? Colors.white.withValues(alpha: 0.14)
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(999),
+                      boxShadow: p.isDark
+                          ? null
+                          : [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.06),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                    ),
+                  ),
+                ),
+                Row(
+                  children: options.map((opt) {
+                    final selected = opt.value == value;
+                    return Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          if (!selected) {
+                            HapticFeedback.selectionClick();
+                            onChanged(opt.value);
+                          }
+                        },
+                        child: Center(
+                          child: Text(
+                            opt.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                              color: selected ? p.textPrimary : p.textSecondary,
+                              letterSpacing: -0.1,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}

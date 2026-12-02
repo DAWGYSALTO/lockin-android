@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_label">LockIn Focus Shield</string>
+    <string name="accessibility_service_description">Keeps your phone or selected apps locked until your LockIn focus timer ends.</string>
+    <string name="notification_listener_label">LockIn Notification Filter</string>
+</resources>
