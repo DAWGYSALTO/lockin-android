@@ -26,6 +26,7 @@ class LockAccessibilityService : AccessibilityService() {
         if (event == null) return
         if (!LockStateStore.isLocked(this)) {
             isSafeCallPackageInForeground = false
+            hasDisallowedAppWindow = false
             return
         }
 
@@ -38,22 +39,34 @@ class LockAccessibilityService : AccessibilityService() {
 
         val mode = LockStateStore.getMode(this)
         if (mode == "full_phone") {
-            if (isCallSafe) return
+            if (isCallSafe) {
+                hasDisallowedAppWindow = false
+                return
+            }
 
+            val disallowedWindowPkg = hasDisallowedApplicationWindow()
             if (pkg == "com.lockin.app" || pkg == "com.android.systemui") {
-                val disallowedWindowPkg = hasDisallowedApplicationWindow() ?: return
+                hasDisallowedAppWindow = disallowedWindowPkg != null
+                if (disallowedWindowPkg == null) return
+                LockForegroundService.clearLockTaskPromptGrace()
+                LockForegroundService.clearEmergencyDialerGrace()
                 enforceLockScreen(
                     isSettingsOrInstaller = SETTINGS_AND_INSTALLER_PACKAGES.contains(disallowedWindowPkg)
                 )
                 return
             }
 
+            hasDisallowedAppWindow = true
+            LockForegroundService.clearLockTaskPromptGrace()
+            LockForegroundService.clearEmergencyDialerGrace()
             enforceLockScreen(
-                isSettingsOrInstaller = SETTINGS_AND_INSTALLER_PACKAGES.contains(pkg)
+                isSettingsOrInstaller = SETTINGS_AND_INSTALLER_PACKAGES.contains(pkg) ||
+                    (disallowedWindowPkg != null && SETTINGS_AND_INSTALLER_PACKAGES.contains(disallowedWindowPkg))
             )
             return
         }
 
+        hasDisallowedAppWindow = false
         if (SAFE_PACKAGES.contains(pkg)) return
 
         // Selected Apps mode: block listed packages and guard Settings/Installer against tampering.
@@ -70,6 +83,12 @@ class LockAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         // Required override
+    }
+
+    override fun onDestroy() {
+        isSafeCallPackageInForeground = false
+        hasDisallowedAppWindow = false
+        super.onDestroy()
     }
 
     private fun hasDisallowedApplicationWindow(): String? {
@@ -115,11 +134,18 @@ class LockAccessibilityService : AccessibilityService() {
         lastRedirectElapsedMs = now
 
         val intent = Intent(this, MainActivity::class.java).apply {
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-            )
+            if (fullPhone && !LockForegroundService.isMainActivityFullscreen) {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TASK
+                )
+            } else {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+            }
         }
         runCatching { startActivity(intent) }
     }
@@ -153,6 +179,9 @@ class LockAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile
         var isSafeCallPackageInForeground: Boolean = false
+
+        @Volatile
+        var hasDisallowedAppWindow: Boolean = false
 
         private val CALL_SAFE_PACKAGES = setOf(
             "com.android.phone",

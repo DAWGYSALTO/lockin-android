@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.OnBackPressedCallback
 import androidx.core.app.ActivityCompat
@@ -29,6 +30,8 @@ class MainActivity : FlutterFragmentActivity() {
     private val channelName = "com.lockin.app/lock"
     private val mainHandler = Handler(Looper.getMainLooper())
     private val focusVerifyRunnable = Runnable { verifyFocusAndFullscreen() }
+    private var lastLockTaskAttemptElapsedMs = 0L
+    private var lastUnfocusedOverlayHideElapsedMs = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,6 +77,7 @@ class MainActivity : FlutterFragmentActivity() {
         activeInstance = WeakReference(this)
         LockForegroundService.isMainActivityResumed = true
         LockForegroundService.isMainActivityFullscreen = isWindowFullscreen()
+        LockForegroundService.isMainActivityFocused = hasWindowFocus()
 
         when (LockStateStore.reconcileSession(this)) {
             LockStateStore.ReconcileResult.SESSION_COMPLETED,
@@ -112,25 +116,28 @@ class MainActivity : FlutterFragmentActivity() {
         LockForegroundService.isMainActivityFullscreen = full
 
         if (hasFocus) {
+            lastUnfocusedOverlayHideElapsedMs = 0L
             LockForegroundService.clearLockTaskPromptGrace()
             cancelFocusVerify()
-            if (LockStateStore.isLocked(this) &&
-                LockStateStore.getMode(this) == "full_phone" &&
-                !full
-            ) {
-                LockForegroundService.showOverlay(this)
+            if (LockStateStore.isLocked(this) && LockStateStore.getMode(this) == "full_phone") {
+                if (!full || LockAccessibilityService.hasDisallowedAppWindow) {
+                    LockForegroundService.showOverlay(this)
+                } else {
+                    LockForegroundService.hideOverlay(this)
+                    applyLockWindowMode()
+                }
             } else {
                 applyLockWindowMode()
             }
         } else if (LockStateStore.isLocked(this) && LockStateStore.getMode(this) == "full_phone") {
-            if (!full) {
+            if (!full || LockAccessibilityService.hasDisallowedAppWindow) {
                 cancelFocusVerify()
                 LockForegroundService.showOverlay(this)
             } else if (
                 !LockForegroundService.isWithinLockTaskGrace() &&
                 !LockForegroundService.isWithinEmergencyDialerGrace()
             ) {
-                scheduleFocusVerify(300L)
+                scheduleFocusVerify(150L)
             }
         }
     }
@@ -192,14 +199,30 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun handleFullPhoneResumeOrFocusCheck() {
         val full = isWindowFullscreen()
+        val focused = hasWindowFocus()
         LockForegroundService.isMainActivityFullscreen = full
-        if (full) {
-            LockForegroundService.hideOverlay(this)
-            scheduleFocusVerify(350L)
-        } else {
+        LockForegroundService.isMainActivityFocused = focused
+        if (!full || LockAccessibilityService.hasDisallowedAppWindow) {
             cancelFocusVerify()
             LockForegroundService.showOverlay(this)
+            return
         }
+        if (focused) {
+            lastUnfocusedOverlayHideElapsedMs = 0L
+            cancelFocusVerify()
+            LockForegroundService.hideOverlay(this)
+            return
+        }
+        // When returning from the focusable overlay, temporarily release it so MainActivity can
+        // acquire focus, throttled so spamming "Return to LockIn" cannot blink the overlay away.
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (LockForegroundService.isOverlayShowing &&
+            nowElapsed - lastUnfocusedOverlayHideElapsedMs >= UNFOCUSED_OVERLAY_HIDE_COOLDOWN_MS
+        ) {
+            lastUnfocusedOverlayHideElapsedMs = nowElapsed
+            LockForegroundService.hideOverlay(this)
+        }
+        scheduleFocusVerify(120L)
     }
 
     private fun verifyFocusAndFullscreen() {
@@ -207,9 +230,12 @@ class MainActivity : FlutterFragmentActivity() {
             return
         }
         val full = isWindowFullscreen()
+        val focused = hasWindowFocus()
         LockForegroundService.isMainActivityFullscreen = full
+        LockForegroundService.isMainActivityFocused = focused
         if (!full ||
-            (!hasWindowFocus() &&
+            LockAccessibilityService.hasDisallowedAppWindow ||
+            (!focused &&
                 !LockForegroundService.isWithinLockTaskGrace() &&
                 !LockForegroundService.isWithinEmergencyDialerGrace())
         ) {
@@ -230,12 +256,22 @@ class MainActivity : FlutterFragmentActivity() {
 
             if (LockStateStore.isScreenPinningEnabled(this) &&
                 am != null &&
-                am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE
+                am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE &&
+                hasWindowFocus() &&
+                isWindowFullscreen() &&
+                !LockAccessibilityService.hasDisallowedAppWindow
             ) {
-                LockForegroundService.markLockTaskPromptGrace(5000L)
-                runCatching { startLockTask() }
+                val nowElapsed = SystemClock.elapsedRealtime()
+                if (nowElapsed - lastLockTaskAttemptElapsedMs >= LOCK_TASK_RETRY_COOLDOWN_MS) {
+                    lastLockTaskAttemptElapsedMs = nowElapsed
+                    LockForegroundService.markLockTaskPromptGrace(2500L)
+                    runCatching { startLockTask() }
+                }
             }
         } else {
+            lastLockTaskAttemptElapsedMs = 0L
+            lastUnfocusedOverlayHideElapsedMs = 0L
+            LockForegroundService.clearLockTaskPromptGrace()
             if (am != null && am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) {
                 runCatching { stopLockTask() }
             }
@@ -567,6 +603,9 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     companion object {
+        private const val LOCK_TASK_RETRY_COOLDOWN_MS = 10_000L
+        private const val UNFOCUSED_OVERLAY_HIDE_COOLDOWN_MS = 1500L
+
         @Volatile
         private var activeInstance: WeakReference<MainActivity>? = null
 

@@ -79,6 +79,7 @@ class LockForegroundService : Service() {
             if (isLocked && LockStateStore.getMode(this@LockForegroundService) == "full_phone") {
                 val safeForeground = isMainActivityResumed &&
                     isMainActivityFullscreen &&
+                    !LockAccessibilityService.hasDisallowedAppWindow &&
                     (isMainActivityFocused || isWithinLockTaskGrace())
                 val inDialer = isWithinEmergencyDialerGrace() ||
                     LockAccessibilityService.isSafeCallPackageInForeground
@@ -123,7 +124,14 @@ class LockForegroundService : Service() {
                 }
             }
             ACTION_HIDE_OVERLAY -> {
-                if (isMainActivityResumed && isMainActivityFullscreen) {
+                val lockedFullPhone = LockStateStore.isLocked(this) &&
+                    LockStateStore.getMode(this) == "full_phone"
+                if (!lockedFullPhone) {
+                    removeOverlay()
+                } else if (isMainActivityResumed &&
+                    isMainActivityFullscreen &&
+                    !LockAccessibilityService.hasDisallowedAppWindow
+                ) {
                     removeOverlay()
                 }
             }
@@ -168,17 +176,28 @@ class LockForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun launchMainActivityFromService() {
-        runCatching {
-            val am = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
-            am?.appTasks?.firstOrNull()?.moveToFront()
+        val needsFreshFullscreenTask = !isMainActivityFullscreen ||
+            LockAccessibilityService.hasDisallowedAppWindow
+        if (!needsFreshFullscreenTask) {
+            runCatching {
+                val am = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
+                am?.appTasks?.firstOrNull()?.moveToFront()
+            }
         }
         val launch = Intent(this, MainActivity::class.java).apply {
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
-            )
+            if (needsFreshFullscreenTask) {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TASK
+                )
+            } else {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP
+                )
+            }
         }
         runCatching { startActivity(launch) }
     }
@@ -252,7 +271,7 @@ class LockForegroundService : Service() {
             }
             setOnClickListener {
                 val now = SystemClock.elapsedRealtime()
-                if (now - lastReturnTapElapsedMs < 450L) return@setOnClickListener
+                if (now - lastReturnTapElapsedMs < 800L) return@setOnClickListener
                 lastReturnTapElapsedMs = now
                 clearEmergencyDialerGrace()
                 // Overlay stays anchored until MainActivity confirms it is fullscreen.
@@ -444,7 +463,7 @@ class LockForegroundService : Service() {
         private const val CHANNEL_COMPLETE = "lockin_complete"
         private const val NOTIF_ONGOING_ID = 1001
         private const val NOTIF_COMPLETE_ID = 1002
-        private const val WATCHDOG_INTERVAL_MS = 400L
+        private const val WATCHDOG_INTERVAL_MS = 250L
 
         const val ACTION_START = "com.lockin.app.START"
         const val ACTION_STOP = "com.lockin.app.STOP"
