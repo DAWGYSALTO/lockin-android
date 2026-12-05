@@ -1,26 +1,38 @@
 import 'dart:async';
 import 'package:cupertino_ui/cupertino_ui.dart';
+import '../logic/earn_seal_accessible_engine.dart';
 import '../logic/earn_seal_math_engine.dart';
 import '../services/lock_channel.dart';
 import '../theme/glass_theme.dart';
+import '../widgets/accessible_logic_widgets.dart';
 import '../widgets/glass_surface.dart';
 
-class SealsScreen extends StatelessWidget {
+enum EarnChallengeMode { math, accessible }
+
+class SealsScreen extends StatefulWidget {
   final LockController controller;
 
   const SealsScreen({super.key, required this.controller});
+
+  @override
+  State<SealsScreen> createState() => _SealsScreenState();
+}
+
+class _SealsScreenState extends State<SealsScreen> {
+  EarnChallengeMode _selectedMode = EarnChallengeMode.math;
 
   @override
   Widget build(BuildContext context) {
     final p = GlassPalette.of(context);
 
     return ListenableBuilder(
-      listenable: controller,
+      listenable: widget.controller,
       builder: (context, _) {
-        final emergency = controller.state.emergency;
-        final cooldownSec = controller.liveEarnCooldownSeconds;
+        final emergency = widget.controller.state.emergency;
+        final cooldownSec = widget.controller.liveEarnCooldownSeconds;
         final maxBonusReached = emergency.earnedBonus >= 5;
         final nowMs = DateTime.now().millisecondsSinceEpoch;
+        final isMath = _selectedMode == EarnChallengeMode.math;
 
         final slotRows = <List<int>>[];
         for (var i = 0; i < emergency.limit; i += 5) {
@@ -205,37 +217,82 @@ class SealsScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        color: p.glassFill,
+                        border: Border.all(
+                          color: p.glassBorderTop.withValues(
+                            alpha: p.isDark ? 0.14 : 0.75,
+                          ),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _ModeToggleButton(
+                              icon: CupertinoIcons.timer,
+                              label: 'Timed Math',
+                              selected: isMath,
+                              onTap: () => setState(
+                                () => _selectedMode = EarnChallengeMode.math,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: _ModeToggleButton(
+                              icon: CupertinoIcons.square_grid_2x2,
+                              label: 'Accessible Logic',
+                              selected: !isMath,
+                              onTap: () => setState(
+                                () => _selectedMode =
+                                    EarnChallengeMode.accessible,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                     Text(
-                      'Solve 6 intermediate math problems · 3 mistakes allowed',
+                      isMath
+                          ? 'Solve 6 timed math problems · 25-35s each · 3 mistakes allowed'
+                          : 'Solve 6 untimed pattern & logic puzzles · No math or reading load · 3 mistakes',
                       style: TextStyle(
                         fontSize: 13,
+                        height: 1.35,
                         color: p.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 14),
                     GlassPillButton(
-                      primary: !controller.state.isLocked &&
+                      primary: !widget.controller.state.isLocked &&
                           !maxBonusReached &&
                           cooldownSec == 0,
-                      onTap: (controller.state.isLocked ||
+                      onTap: (widget.controller.state.isLocked ||
                               maxBonusReached ||
                               cooldownSec > 0)
                           ? null
                           : () => showGlassSheet(
                                 context: context,
                                 builder: (_) => _EarnSealChallengeSheet(
-                                  controller: controller,
+                                  controller: widget.controller,
+                                  mode: _selectedMode,
                                 ),
                               ),
                       child: Text(
-                        controller.state.isLocked
+                        widget.controller.state.isLocked
                             ? 'Available While Unlocked'
                             : maxBonusReached
                                 ? 'Weekly Bonus Cap Reached (5/5)'
                                 : cooldownSec > 0
                                     ? 'Retry in ${formatClock(cooldownSec)}'
-                                    : 'Start Math Challenge',
+                                    : (isMath
+                                        ? 'Start Math Challenge'
+                                        : 'Start Accessible Challenge'),
                       ),
                     ),
                   ],
@@ -325,12 +382,83 @@ class SealsScreen extends StatelessWidget {
   }
 }
 
+class _ModeToggleButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ModeToggleButton({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = GlassPalette.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            color: selected
+                ? p.accent.withValues(alpha: 0.18)
+                : CupertinoColors.transparent,
+            border: selected
+                ? Border.all(
+                    color: p.accent.withValues(alpha: 0.65),
+                    width: 1.2,
+                  )
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 14,
+                color: selected ? p.accent : p.textSecondary,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? p.textPrimary : p.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 enum _EarnChallengeState { playing, won, failed }
 
 class _EarnSealChallengeSheet extends StatefulWidget {
   final LockController controller;
+  final EarnChallengeMode mode;
 
-  const _EarnSealChallengeSheet({required this.controller});
+  const _EarnSealChallengeSheet({
+    required this.controller,
+    required this.mode,
+  });
 
   @override
   State<_EarnSealChallengeSheet> createState() =>
@@ -338,25 +466,87 @@ class _EarnSealChallengeSheet extends StatefulWidget {
 }
 
 class _EarnSealChallengeSheetState extends State<_EarnSealChallengeSheet> {
-  final EarnSealMathEngine _engine = EarnSealMathEngine();
+  final EarnSealMathEngine _mathEngine = EarnSealMathEngine();
+  final EarnSealAccessibleEngine _accessibleEngine = EarnSealAccessibleEngine();
   final TextEditingController _answerController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   _EarnChallengeState _challengeState = _EarnChallengeState.playing;
   String? _feedbackText;
   bool _feedbackIsError = false;
+  Timer? _problemTimer;
   Timer? _closeTimer;
+  int _totalSeconds = earnMathSecondsPerProblem;
+  int _secondsLeft = earnMathSecondsPerProblem;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.mode == EarnChallengeMode.math &&
+        !widget.controller.state.isLocked) {
+      _startMathCountdown();
+    }
+  }
 
   @override
   void dispose() {
+    _problemTimer?.cancel();
     _closeTimer?.cancel();
     _answerController.dispose();
     _focusNode.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  void _startMathCountdown() {
+    _problemTimer?.cancel();
+    _totalSeconds = _mathEngine.currentProblemTimeLimitSeconds;
+    _secondsLeft = _totalSeconds;
+    _problemTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted || _challengeState != _EarnChallengeState.playing) {
+        timer.cancel();
+        return;
+      }
+      if (_secondsLeft > 1) {
+        setState(() => _secondsLeft--);
+        return;
+      }
+      _handleMathTimeout();
+    });
+  }
+
+  Future<void> _handleMathTimeout() async {
+    _problemTimer?.cancel();
+    if (!mounted || _challengeState != _EarnChallengeState.playing) return;
+    _secondsLeft = 0;
+
+    final outcome = _mathEngine.expireCurrentProblem();
+    switch (outcome) {
+      case MathSubmitOutcome.won:
+        setState(() => _challengeState = _EarnChallengeState.won);
+        await widget.controller.awardEmergencyOpen();
+        if (!mounted) return;
+        _closeTimer = Timer(const Duration(milliseconds: 900), () {
+          if (mounted) Navigator.of(context).pop();
+        });
+      case MathSubmitOutcome.timedOut:
+      case MathSubmitOutcome.wrong:
+        _answerController.clear();
+        setState(() {
+          _feedbackText = "Time's up · New problem loaded";
+          _feedbackIsError = true;
+        });
+        _startMathCountdown();
+        _focusNode.requestFocus();
+      case MathSubmitOutcome.correct:
+        break;
+      case MathSubmitOutcome.failed:
+        setState(() => _challengeState = _EarnChallengeState.failed);
+        await widget.controller.recordEarnChallengeFailed();
+    }
+  }
+
+  Future<void> _submitMath() async {
     if (_challengeState != _EarnChallengeState.playing) return;
-    final parsed = _engine.parseAnswer(_answerController.text);
+    final parsed = _mathEngine.parseAnswer(_answerController.text);
     if (parsed == null) {
       setState(() {
         _feedbackText = 'Enter a whole number';
@@ -365,9 +555,10 @@ class _EarnSealChallengeSheetState extends State<_EarnSealChallengeSheet> {
       return;
     }
 
-    final outcome = _engine.submitAnswer(parsed);
+    final outcome = _mathEngine.submitAnswer(parsed);
     switch (outcome) {
       case MathSubmitOutcome.won:
+        _problemTimer?.cancel();
         setState(() => _challengeState = _EarnChallengeState.won);
         await widget.controller.awardEmergencyOpen();
         if (!mounted) return;
@@ -380,15 +571,46 @@ class _EarnSealChallengeSheetState extends State<_EarnSealChallengeSheet> {
           _feedbackText = 'Correct! Next problem';
           _feedbackIsError = false;
         });
+        _startMathCountdown();
         _focusNode.requestFocus();
       case MathSubmitOutcome.wrong:
+      case MathSubmitOutcome.timedOut:
         _answerController.clear();
         setState(() {
           _feedbackText = 'Not quite · New problem loaded';
           _feedbackIsError = true;
         });
+        _startMathCountdown();
         _focusNode.requestFocus();
       case MathSubmitOutcome.failed:
+        _problemTimer?.cancel();
+        setState(() => _challengeState = _EarnChallengeState.failed);
+        await widget.controller.recordEarnChallengeFailed();
+    }
+  }
+
+  Future<void> _handleAccessibleOutcome(
+    AccessibleSubmitOutcome outcome,
+  ) async {
+    switch (outcome) {
+      case AccessibleSubmitOutcome.won:
+        setState(() => _challengeState = _EarnChallengeState.won);
+        await widget.controller.awardEmergencyOpen();
+        if (!mounted) return;
+        _closeTimer = Timer(const Duration(milliseconds: 900), () {
+          if (mounted) Navigator.of(context).pop();
+        });
+      case AccessibleSubmitOutcome.correct:
+        setState(() {
+          _feedbackText = 'Correct · Next puzzle';
+          _feedbackIsError = false;
+        });
+      case AccessibleSubmitOutcome.wrong:
+        setState(() {
+          _feedbackText = 'Not quite · New puzzle loaded';
+          _feedbackIsError = true;
+        });
+      case AccessibleSubmitOutcome.failed:
         setState(() => _challengeState = _EarnChallengeState.failed);
         await widget.controller.recordEarnChallengeFailed();
     }
@@ -397,6 +619,7 @@ class _EarnSealChallengeSheetState extends State<_EarnSealChallengeSheet> {
   @override
   Widget build(BuildContext context) {
     final p = GlassPalette.of(context);
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
     if (widget.controller.state.isLocked) {
       return Column(
@@ -414,7 +637,7 @@ class _EarnSealChallengeSheetState extends State<_EarnSealChallengeSheet> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Math Challenge is only available when your phone is unlocked.',
+            'This challenge is only available when your phone is unlocked.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 13, color: p.textSecondary),
           ),
@@ -492,93 +715,221 @@ class _EarnSealChallengeSheetState extends State<_EarnSealChallengeSheet> {
       );
     }
 
-    final solved = _engine.solvedCount;
-    final mistakesLeft = _engine.mistakesRemaining;
-    final problem = _engine.currentProblem;
+    final isMath = widget.mode == EarnChallengeMode.math;
+    final solved =
+        isMath ? _mathEngine.solvedCount : _accessibleEngine.solvedCount;
+    final totalCount =
+        isMath ? earnMathProblemsRequired : earnAccessibleProblemsRequired;
+    final mistakesLeft = isMath
+        ? _mathEngine.mistakesRemaining
+        : _accessibleEngine.mistakesRemaining;
+    final maxMistakes =
+        isMath ? earnMathMaxMistakes : earnAccessibleMaxMistakes;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          'Earn +1 Emergency Seal',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
-            letterSpacing: -0.4,
-            color: p.textPrimary,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Solve 6 intermediate math problems · 3 mistakes allowed',
-          style: TextStyle(fontSize: 12, color: p.textSecondary),
-        ),
-        const SizedBox(height: 14),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                color: p.glassFill,
-                border: Border.all(
-                  color: p.glassBorderTop.withValues(alpha: p.isDark ? 0.14 : 0.7),
-                ),
-              ),
-              child: Text(
-                'Problem ${solved + 1} of $earnMathProblemsRequired',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: p.textPrimary,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
+    final timerColor = _secondsLeft <= 5
+        ? p.danger
+        : _secondsLeft <= 10
+            ? p.accent
+            : p.success;
+    final progressFactor =
+        _totalSeconds > 0 ? (_secondsLeft / _totalSeconds).clamp(0.0, 1.0) : 0.0;
+
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Earn +1 Emergency Seal',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.4,
+              color: p.textPrimary,
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                color: p.glassFill,
-                border: Border.all(
-                  color: p.glassBorderTop.withValues(alpha: p.isDark ? 0.14 : 0.7),
-                ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isMath
+                ? 'Solve 6 timed math problems · 25-35s each · 3 mistakes allowed'
+                : 'Solve 6 untimed pattern & logic puzzles · 3 mistakes allowed',
+            style: TextStyle(fontSize: 12, color: p.textSecondary),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              _StatusBadgePill(
+                text: isMath
+                    ? 'Problem ${solved + 1} of $totalCount'
+                    : 'Puzzle ${solved + 1} of $totalCount',
+                textColor: p.textPrimary,
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var i = 0; i < earnMathMaxMistakes; i++) ...[
-                    Container(
-                      width: 7,
-                      height: 7,
-                      margin: EdgeInsets.only(
-                        right: i == earnMathMaxMistakes - 1 ? 7 : 4,
+              if (isMath)
+                Semantics(
+                  label: '$_secondsLeft seconds left',
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(999),
+                      color: timerColor.withValues(alpha: 0.14),
+                      border: Border.all(
+                        color: timerColor.withValues(alpha: 0.65),
                       ),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: i < mistakesLeft
-                            ? p.accent
-                            : p.danger.withValues(alpha: 0.45),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(CupertinoIcons.timer, size: 13, color: timerColor),
+                        const SizedBox(width: 5),
+                        Text(
+                          '${_secondsLeft}s',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: timerColor,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                    color: p.success.withValues(alpha: 0.14),
+                    border: Border.all(
+                      color: p.success.withValues(alpha: 0.55),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(CupertinoIcons.sparkles, size: 13, color: p.success),
+                      const SizedBox(width: 5),
+                      Text(
+                        'Untimed',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: p.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  color: p.glassFill,
+                  border: Border.all(
+                    color: p.glassBorderTop.withValues(
+                      alpha: p.isDark ? 0.14 : 0.7,
+                    ),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < maxMistakes; i++) ...[
+                      Container(
+                        width: 7,
+                        height: 7,
+                        margin: EdgeInsets.only(
+                          right: i == maxMistakes - 1 ? 7 : 4,
+                        ),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: i < mistakesLeft
+                              ? p.accent
+                              : p.danger.withValues(alpha: 0.45),
+                        ),
+                      ),
+                    ],
+                    Text(
+                      '$mistakesLeft/$maxMistakes tries',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: mistakesLeft <= 1 ? p.danger : p.textSecondary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
-                  Text(
-                    '$mistakesLeft/$earnMathMaxMistakes tries',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: mistakesLeft <= 1 ? p.danger : p.textSecondary,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          if (isMath) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                height: 6,
+                color: p.glassFill,
+                alignment: Alignment.centerLeft,
+                child: AnimatedFractionallySizedBox(
+                  duration: disableAnimations
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+                  widthFactor: progressFactor,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: timerColor,
+                      borderRadius: BorderRadius.circular(999),
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ],
-        ),
-        const SizedBox(height: 14),
+          const SizedBox(height: 14),
+          if (isMath)
+            _buildMathSection(p)
+          else
+            _buildAccessibleSection(p),
+          if (_feedbackText != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _feedbackText!,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: _feedbackIsError ? p.danger : p.success,
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          GlassPillButton(
+            onTap: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMathSection(GlassPalette p) {
+    final problem = _mathEngine.currentProblem;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         GlassSurface(
           borderRadius: 20,
           elevated: true,
@@ -587,7 +938,8 @@ class _EarnSealChallengeSheetState extends State<_EarnSealChallengeSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(999),
                   color: p.accent.withValues(alpha: 0.14),
@@ -631,7 +983,7 @@ class _EarnSealChallengeSheetState extends State<_EarnSealChallengeSheet> {
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(signed: true),
           textInputAction: TextInputAction.done,
-          onSubmitted: (_) => _submit(),
+          onSubmitted: (_) => _submitMath(),
           placeholder: 'Enter integer answer',
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           style: TextStyle(
@@ -649,30 +1001,112 @@ class _EarnSealChallengeSheetState extends State<_EarnSealChallengeSheet> {
             ),
           ),
         ),
-        if (_feedbackText != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            _feedbackText!,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: _feedbackIsError ? p.danger : p.success,
-            ),
-          ),
-        ],
         const SizedBox(height: 14),
         GlassPillButton(
           primary: true,
-          onTap: _submit,
+          onTap: _submitMath,
           child: const Text('Check Answer'),
         ),
-        const SizedBox(height: 10),
-        GlassPillButton(
-          onTap: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
       ],
+    );
+  }
+
+  Widget _buildAccessibleSection(GlassPalette p) {
+    final puzzle = _accessibleEngine.currentPuzzle;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GlassSurface(
+          borderRadius: 18,
+          elevated: true,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  color: p.accent.withValues(alpha: 0.14),
+                ),
+                child: Text(
+                  puzzle.categoryLabel,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: p.accent,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                puzzle.instruction,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: p.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        switch (puzzle.category) {
+          AccessibleChallengeCategory.matrixLogic => MatrixLogicPuzzleView(
+              puzzle: puzzle.matrix!,
+              onSubmit: (idx) => _handleAccessibleOutcome(
+                _accessibleEngine.submitMatrixOption(idx),
+              ),
+            ),
+          AccessibleChallengeCategory.ruleFilter => RuleFilterPuzzleView(
+              puzzle: puzzle.filter!,
+              onSubmit: (indices) => _handleAccessibleOutcome(
+                _accessibleEngine.submitRuleFilter(indices),
+              ),
+            ),
+          AccessibleChallengeCategory.reverseMemory => ReverseMemoryPuzzleView(
+              puzzle: puzzle.memory!,
+              onSubmit: (seq) => _handleAccessibleOutcome(
+                _accessibleEngine.submitReverseSequence(seq),
+              ),
+            ),
+        },
+      ],
+    );
+  }
+}
+
+class _StatusBadgePill extends StatelessWidget {
+  final String text;
+  final Color textColor;
+
+  const _StatusBadgePill({
+    required this.text,
+    required this.textColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = GlassPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        color: p.glassFill,
+        border: Border.all(
+          color: p.glassBorderTop.withValues(alpha: p.isDark ? 0.14 : 0.7),
+        ),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: textColor,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
     );
   }
 }

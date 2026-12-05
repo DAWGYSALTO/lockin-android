@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_android/logic/earn_seal_accessible_engine.dart';
 import 'package:lockin_android/logic/earn_seal_math_engine.dart';
 import 'package:lockin_android/logic/rotating_lock_engine.dart';
 import 'package:lockin_android/main.dart';
@@ -683,6 +684,13 @@ void main() {
           seenCategories.add(problem.category);
 
           final outcome = engine.submitAnswer(problem.answer);
+          final expectedSec = switch (problem.category) {
+            IntermediateMathCategory.algebra => 25,
+            IntermediateMathCategory.rootsSequences => 35,
+            _ => 30,
+          };
+          expect(problem.timeLimitSeconds, expectedSec);
+          expect(engine.currentProblemTimeLimitSeconds, isPositive);
           expect(
             outcome,
             i == earnMathProblemsRequired - 1
@@ -748,6 +756,136 @@ void main() {
       expect(engine.parseAnswer('   '), isNull);
       expect(engine.parseAnswer('12.5'), isNull);
       expect(engine.parseAnswer('abc'), isNull);
+    });
+
+    test('expireCurrentProblem consumes try, loads new problem, and fails on 3rd timeout', () {
+      final engine = EarnSealMathEngine(random: math.Random(19));
+
+      // Solve 1 first so solvedCount stays intact across timeouts.
+      expect(
+        engine.submitAnswer(engine.currentProblem.answer),
+        MathSubmitOutcome.correct,
+      );
+      expect(engine.solvedCount, 1);
+
+      final p1 = engine.currentProblem;
+      expect(engine.expireCurrentProblem(), MathSubmitOutcome.timedOut);
+      expect(engine.solvedCount, 1);
+      expect(engine.mistakesUsed, 1);
+      expect(engine.mistakesRemaining, 2);
+      expect(engine.currentProblem.category, isNot(equals(p1.category)));
+
+      expect(engine.expireCurrentProblem(), MathSubmitOutcome.timedOut);
+      expect(engine.mistakesUsed, 2);
+      expect(engine.mistakesRemaining, 1);
+
+      expect(engine.expireCurrentProblem(), MathSubmitOutcome.failed);
+      expect(engine.mistakesUsed, earnMathMaxMistakes);
+      expect(engine.mistakesRemaining, 0);
+    });
+  });
+
+  group('EarnSealAccessibleEngine pattern & disability-inclusive logic tests', () {
+    AccessibleSubmitOutcome solveCurrentPuzzle(
+      EarnSealAccessibleEngine engine,
+    ) {
+      final puzzle = engine.currentPuzzle;
+      switch (puzzle.category) {
+        case AccessibleChallengeCategory.matrixLogic:
+          final matrix = puzzle.matrix!;
+          expect(matrix.grid.length, 9);
+          expect(matrix.grid[8], isNull);
+          expect(matrix.options.toSet().length, 4);
+          expect(
+            matrix.correctOptionIndex,
+            inInclusiveRange(0, matrix.options.length - 1),
+          );
+          return engine.submitMatrixOption(matrix.correctOptionIndex);
+        case AccessibleChallengeCategory.ruleFilter:
+          final filter = puzzle.filter!;
+          expect(filter.tiles.length, 9);
+          expect(filter.tiles.toSet().length, 9);
+          expect(filter.matchingIndices.length, inInclusiveRange(3, 5));
+          return engine.submitRuleFilter(filter.matchingIndices);
+        case AccessibleChallengeCategory.reverseMemory:
+          final memory = puzzle.memory!;
+          final expectedLen = engine.solvedCount < 3 ? 5 : 6;
+          expect(memory.sequence.length, expectedLen);
+          for (var j = 1; j < memory.sequence.length; j++) {
+            expect(memory.sequence[j], isNot(equals(memory.sequence[j - 1])));
+          }
+          return engine.submitReverseSequence(memory.expectedReversed);
+      }
+    }
+
+    test('covers all 3 categories without back-to-back repeats and wins at 6', () {
+      for (var seed = 1; seed <= 8; seed++) {
+        final engine = EarnSealAccessibleEngine(random: math.Random(seed));
+        final seenCategories = <AccessibleChallengeCategory>{};
+        AccessibleChallengeCategory? prevCategory;
+
+        for (var i = 0; i < earnAccessibleProblemsRequired; i++) {
+          final puzzle = engine.currentPuzzle;
+          if (prevCategory != null) {
+            expect(puzzle.category, isNot(equals(prevCategory)));
+          }
+          prevCategory = puzzle.category;
+          seenCategories.add(puzzle.category);
+
+          final outcome = solveCurrentPuzzle(engine);
+          expect(
+            outcome,
+            i == earnAccessibleProblemsRequired - 1
+                ? AccessibleSubmitOutcome.won
+                : AccessibleSubmitOutcome.correct,
+          );
+        }
+
+        expect(seenCategories.length, AccessibleChallengeCategory.values.length);
+        expect(engine.solvedCount, earnAccessibleProblemsRequired);
+        expect(engine.mistakesUsed, 0);
+      }
+    });
+
+    test('wrong answers across puzzle types cost mistakes and 3rd fails', () {
+      final engine = EarnSealAccessibleEngine(random: math.Random(12));
+
+      AccessibleSubmitOutcome failCurrentPuzzle() {
+        final puzzle = engine.currentPuzzle;
+        switch (puzzle.category) {
+          case AccessibleChallengeCategory.matrixLogic:
+            final wrongIdx = (puzzle.matrix!.correctOptionIndex + 1) % 4;
+            return engine.submitMatrixOption(wrongIdx);
+          case AccessibleChallengeCategory.ruleFilter:
+            final filter = puzzle.filter!;
+            final nonMatching = <int>{};
+            for (var i = 0; i < filter.tiles.length; i++) {
+              if (!filter.matchingIndices.contains(i)) {
+                nonMatching.add(i);
+                break;
+              }
+            }
+            return engine.submitRuleFilter(nonMatching);
+          case AccessibleChallengeCategory.reverseMemory:
+            return engine.submitReverseSequence(puzzle.memory!.sequence);
+        }
+      }
+
+      expect(solveCurrentPuzzle(engine), AccessibleSubmitOutcome.correct);
+      expect(engine.solvedCount, 1);
+
+      expect(failCurrentPuzzle(), AccessibleSubmitOutcome.wrong);
+      expect(engine.mistakesUsed, 1);
+      expect(engine.mistakesRemaining, 2);
+
+      expect(failCurrentPuzzle(), AccessibleSubmitOutcome.wrong);
+      expect(engine.mistakesUsed, 2);
+      expect(engine.mistakesRemaining, 1);
+
+      expect(failCurrentPuzzle(), AccessibleSubmitOutcome.failed);
+      expect(engine.solvedCount, 1);
+      expect(engine.mistakesUsed, earnAccessibleMaxMistakes);
+      expect(engine.mistakesRemaining, 0);
     });
   });
 
@@ -1192,18 +1330,25 @@ void main() {
       expect(find.text('Use Emergency Open'), findsOneWidget);
     });
 
-    testWidgets('Seals screen shows Earn +1 Emergency Seal challenge and opens Intermediate Math Challenge', (tester) async {
+    testWidgets('Seals screen shows Earn +1 Emergency Seal challenge and opens Timed Math Challenge', (tester) async {
       final controller = _TestLockController(LockStateSnapshot.empty());
       await tester.pumpWidget(LockInApp(controller: controller));
       await tester.pump();
 
       await tester.tap(find.text('Seals'));
       await tester.pumpAndSettle();
-
       expect(find.text('Weekly Emergency Seals'), findsOneWidget);
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -180),
+      );
+      await tester.pumpAndSettle();
+
       expect(find.text('Earn +1 Emergency Seal'), findsOneWidget);
+      expect(find.text('Timed Math'), findsOneWidget);
+      expect(find.text('Accessible Logic'), findsOneWidget);
       expect(
-        find.text('Solve 6 intermediate math problems · 3 mistakes allowed'),
+        find.text('Solve 6 timed math problems · 25-35s each · 3 mistakes allowed'),
         findsOneWidget,
       );
 
@@ -1212,7 +1357,95 @@ void main() {
 
       expect(find.text('Problem 1 of 6'), findsOneWidget);
       expect(find.text('3/3 tries'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^\d+s$')), findsOneWidget);
       expect(find.text('Check Answer'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('Math challenge timer expires, consumes a try, and fails after 3 timeouts', (tester) async {
+      final controller = _TestLockController(LockStateSnapshot.empty());
+      await tester.pumpWidget(LockInApp(controller: controller));
+      await tester.pump();
+
+      await tester.tap(find.text('Seals'));
+      await tester.pumpAndSettle();
+      expect(find.text('Weekly Emergency Seals'), findsOneWidget);
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -180),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Start Math Challenge'));
+      await tester.pumpAndSettle();
+
+      // Pump 1s at a time until 1st timeout fires (25-35s depending on category).
+      for (var i = 0; i < 36; i++) {
+        await tester.pump(const Duration(seconds: 1));
+        if (find.text('2/3 tries').evaluate().isNotEmpty) break;
+      }
+      expect(find.text('2/3 tries'), findsOneWidget);
+      expect(find.text("Time's up · New problem loaded"), findsOneWidget);
+
+      // Pump through 2nd timeout.
+      for (var i = 0; i < 36; i++) {
+        await tester.pump(const Duration(seconds: 1));
+        if (find.text('1/3 tries').evaluate().isNotEmpty) break;
+      }
+      expect(find.text('1/3 tries'), findsOneWidget);
+
+      // Pump through 3rd timeout -> Challenge Failed.
+      for (var i = 0; i < 36; i++) {
+        await tester.pump(const Duration(seconds: 1));
+        if (find.text('Challenge Failed').evaluate().isNotEmpty) break;
+      }
+      expect(find.text('Challenge Failed'), findsOneWidget);
+      expect(controller.recordEarnFailedCalled, isTrue);
+
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('Seals screen switches to Accessible Logic challenge and renders untimed puzzle', (tester) async {
+      final controller = _TestLockController(LockStateSnapshot.empty());
+      await tester.pumpWidget(LockInApp(controller: controller));
+      await tester.pump();
+
+      await tester.tap(find.text('Seals'));
+      await tester.pumpAndSettle();
+      expect(find.text('Weekly Emergency Seals'), findsOneWidget);
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -180),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Accessible Logic'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Solve 6 untimed pattern & logic puzzles · No math or reading load · 3 mistakes',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Start Accessible Challenge'), findsOneWidget);
+
+      await tester.tap(find.text('Start Accessible Challenge'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Puzzle 1 of 6'), findsOneWidget);
+      expect(find.text('Untimed'), findsOneWidget);
+      expect(find.text('3/3 tries'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('PermissionsSheet renders About Android System Warnings privacy notice', (tester) async {

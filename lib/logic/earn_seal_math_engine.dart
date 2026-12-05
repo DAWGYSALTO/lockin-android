@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 const int earnMathProblemsRequired = 6;
 const int earnMathMaxMistakes = 3;
+const int earnMathSecondsPerProblem = 30;
 
 enum IntermediateMathCategory {
   algebra,
@@ -15,6 +16,7 @@ enum MathSubmitOutcome {
   correct,
   won,
   wrong,
+  timedOut,
   failed,
 }
 
@@ -24,6 +26,7 @@ class IntermediateMathProblem {
   final String instruction;
   final String expression;
   final int answer;
+  final int timeLimitSeconds;
 
   const IntermediateMathProblem({
     required this.category,
@@ -31,6 +34,7 @@ class IntermediateMathProblem {
     required this.instruction,
     required this.expression,
     required this.answer,
+    this.timeLimitSeconds = earnMathSecondsPerProblem,
   });
 }
 
@@ -53,6 +57,7 @@ class EarnSealMathEngine {
   int get mistakesRemaining =>
       (earnMathMaxMistakes - _mistakesUsed).clamp(0, earnMathMaxMistakes);
   IntermediateMathProblem get currentProblem => _currentProblem;
+  int get currentProblemTimeLimitSeconds => _currentProblem.timeLimitSeconds;
 
   int? parseAnswer(String raw) {
     final trimmed = raw.trim();
@@ -83,6 +88,23 @@ class EarnSealMathEngine {
     }
     _currentProblem = _generateNextProblem();
     return MathSubmitOutcome.wrong;
+  }
+
+  /// Consumes one mistake when the active problem countdown reaches 0s.
+  MathSubmitOutcome expireCurrentProblem() {
+    if (_solvedCount >= earnMathProblemsRequired) {
+      return MathSubmitOutcome.won;
+    }
+    if (_mistakesUsed >= earnMathMaxMistakes) {
+      return MathSubmitOutcome.failed;
+    }
+
+    _mistakesUsed++;
+    if (_mistakesUsed >= earnMathMaxMistakes) {
+      return MathSubmitOutcome.failed;
+    }
+    _currentProblem = _generateNextProblem();
+    return MathSubmitOutcome.timedOut;
   }
 
   int _nextInt(int min, int max) => min + _random.nextInt(max - min + 1);
@@ -132,6 +154,7 @@ class EarnSealMathEngine {
         instruction: 'Solve for x',
         expression: '${a}x + $b = $c',
         answer: x,
+        timeLimitSeconds: 25,
       );
     }
 
@@ -145,6 +168,7 @@ class EarnSealMathEngine {
         instruction: 'Solve for x',
         expression: '${a}x - $b = $c',
         answer: x,
+        timeLimitSeconds: 25,
       );
     }
 
@@ -158,6 +182,7 @@ class EarnSealMathEngine {
         instruction: 'Solve for x',
         expression: '$a(x - $b) = $c',
         answer: x,
+        timeLimitSeconds: 25,
       );
     }
 
@@ -169,6 +194,7 @@ class EarnSealMathEngine {
       instruction: 'Solve for x',
       expression: '$a(x + $b) = $c',
       answer: x,
+      timeLimitSeconds: 25,
     );
   }
 
@@ -185,6 +211,7 @@ class EarnSealMathEngine {
         instruction: 'Evaluate',
         expression: '$a² - $b × $c',
         answer: a * a - b * c,
+        timeLimitSeconds: 30,
       );
     }
 
@@ -198,6 +225,7 @@ class EarnSealMathEngine {
         instruction: 'Evaluate',
         expression: '$a² + $b × $c - $d',
         answer: a * a + b * c - d,
+        timeLimitSeconds: 30,
       );
     }
 
@@ -210,6 +238,7 @@ class EarnSealMathEngine {
       instruction: 'Evaluate',
       expression: '($a + $b) × $c - $d',
       answer: (a + b) * c - d,
+      timeLimitSeconds: 30,
     );
   }
 
@@ -229,6 +258,7 @@ class EarnSealMathEngine {
         instruction: 'Calculate',
         expression: '$pct% of $base',
         answer: baseResult,
+        timeLimitSeconds: 30,
       );
     }
 
@@ -242,6 +272,7 @@ class EarnSealMathEngine {
       instruction: 'Calculate',
       expression: expr,
       answer: ans,
+      timeLimitSeconds: 30,
     );
   }
 
@@ -276,6 +307,7 @@ class EarnSealMathEngine {
         expression:
             '($num/$den) of $base ${add ? '+' : '-'} $offset',
         answer: add ? fracVal + offset : fracVal - offset,
+        timeLimitSeconds: 30,
       );
     }
 
@@ -289,6 +321,7 @@ class EarnSealMathEngine {
       instruction: 'Find x',
       expression: '$a : $b = ${a * k} : x',
       answer: b * k,
+      timeLimitSeconds: 30,
     );
   }
 
@@ -305,6 +338,7 @@ class EarnSealMathEngine {
         instruction: 'Evaluate',
         expression: '√$square × $factor ${add ? '+' : '-'} $offset',
         answer: add ? root * factor + offset : root * factor - offset,
+        timeLimitSeconds: 35,
       );
     }
 
@@ -323,6 +357,7 @@ class EarnSealMathEngine {
         instruction: 'Find the next number',
         expression: '${terms.join(', ')}, ?',
         answer: answer,
+        timeLimitSeconds: 35,
       );
     }
 
@@ -343,6 +378,7 @@ class EarnSealMathEngine {
       instruction: 'Find the next number',
       expression: '${terms.join(', ')}, ?',
       answer: answer,
+      timeLimitSeconds: 35,
     );
   }
 }
