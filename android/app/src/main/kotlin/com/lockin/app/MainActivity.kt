@@ -11,7 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.OnBackPressedCallback
 import androidx.core.app.ActivityCompat
@@ -30,8 +30,7 @@ class MainActivity : FlutterFragmentActivity() {
     private val channelName = "com.lockin.app/lock"
     private val mainHandler = Handler(Looper.getMainLooper())
     private val focusVerifyRunnable = Runnable { verifyFocusAndFullscreen() }
-    private var lastLockTaskAttemptElapsedMs = 0L
-    private var lastUnfocusedOverlayHideElapsedMs = 0L
+    private var pinnedForEndsAtMs: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,12 +82,18 @@ class MainActivity : FlutterFragmentActivity() {
             LockStateStore.ReconcileResult.SESSION_COMPLETED,
             LockStateStore.ReconcileResult.ENTERED_BREAK -> {
                 LockNotificationListenerService.onLockEnded(this)
+                LockAccessibilityService.onLockEnded()
             }
             LockStateStore.ReconcileResult.ENTERED_FOCUS -> {
                 LockNotificationListenerService.onLockStarted(this)
+                LockAccessibilityService.onLockStarted()
                 LockForegroundService.start(this)
             }
-            LockStateStore.ReconcileResult.NONE -> Unit
+            LockStateStore.ReconcileResult.NONE -> {
+                if (LockStateStore.isLocked(this)) {
+                    LockAccessibilityService.onLockStarted()
+                }
+            }
         }
 
         if (LockStateStore.isLocked(this) && LockStateStore.getMode(this) == "full_phone") {
@@ -116,15 +121,15 @@ class MainActivity : FlutterFragmentActivity() {
         LockForegroundService.isMainActivityFullscreen = full
 
         if (hasFocus) {
-            lastUnfocusedOverlayHideElapsedMs = 0L
-            LockForegroundService.clearLockTaskPromptGrace()
             cancelFocusVerify()
-            if (LockStateStore.isLocked(this) && LockStateStore.getMode(this) == "full_phone") {
-                if (!full || LockAccessibilityService.hasDisallowedAppWindow) {
-                    LockForegroundService.showOverlay(this)
+            if (LockStateStore.isLocked(this) &&
+                LockStateStore.getMode(this) == "full_phone" &&
+                (!full || LockAccessibilityService.hasDisallowedAppWindow)
+            ) {
+                if (LockAccessibilityService.isServiceRunning) {
+                    LockAccessibilityService.enforceNow()
                 } else {
-                    LockForegroundService.hideOverlay(this)
-                    applyLockWindowMode()
+                    LockForegroundService.showOverlay(this)
                 }
             } else {
                 applyLockWindowMode()
@@ -132,12 +137,13 @@ class MainActivity : FlutterFragmentActivity() {
         } else if (LockStateStore.isLocked(this) && LockStateStore.getMode(this) == "full_phone") {
             if (!full || LockAccessibilityService.hasDisallowedAppWindow) {
                 cancelFocusVerify()
-                LockForegroundService.showOverlay(this)
-            } else if (
-                !LockForegroundService.isWithinLockTaskGrace() &&
-                !LockForegroundService.isWithinEmergencyDialerGrace()
-            ) {
-                scheduleFocusVerify(150L)
+                if (LockAccessibilityService.isServiceRunning) {
+                    LockAccessibilityService.enforceNow()
+                } else {
+                    LockForegroundService.showOverlay(this)
+                }
+            } else if (!LockForegroundService.isWithinEmergencyDialerGrace()) {
+                scheduleFocusVerify(200L)
             }
         }
     }
@@ -199,30 +205,18 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun handleFullPhoneResumeOrFocusCheck() {
         val full = isWindowFullscreen()
-        val focused = hasWindowFocus()
         LockForegroundService.isMainActivityFullscreen = full
-        LockForegroundService.isMainActivityFocused = focused
-        if (!full || LockAccessibilityService.hasDisallowedAppWindow) {
-            cancelFocusVerify()
-            LockForegroundService.showOverlay(this)
-            return
-        }
-        if (focused) {
-            lastUnfocusedOverlayHideElapsedMs = 0L
-            cancelFocusVerify()
+        if (full && !LockAccessibilityService.hasDisallowedAppWindow) {
             LockForegroundService.hideOverlay(this)
-            return
+            scheduleFocusVerify(350L)
+        } else {
+            cancelFocusVerify()
+            if (LockAccessibilityService.isServiceRunning) {
+                LockAccessibilityService.enforceNow()
+            } else {
+                LockForegroundService.showOverlay(this)
+            }
         }
-        // When returning from the focusable overlay, temporarily release it so MainActivity can
-        // acquire focus, throttled so spamming "Return to LockIn" cannot blink the overlay away.
-        val nowElapsed = SystemClock.elapsedRealtime()
-        if (LockForegroundService.isOverlayShowing &&
-            nowElapsed - lastUnfocusedOverlayHideElapsedMs >= UNFOCUSED_OVERLAY_HIDE_COOLDOWN_MS
-        ) {
-            lastUnfocusedOverlayHideElapsedMs = nowElapsed
-            LockForegroundService.hideOverlay(this)
-        }
-        scheduleFocusVerify(120L)
     }
 
     private fun verifyFocusAndFullscreen() {
@@ -230,16 +224,16 @@ class MainActivity : FlutterFragmentActivity() {
             return
         }
         val full = isWindowFullscreen()
-        val focused = hasWindowFocus()
         LockForegroundService.isMainActivityFullscreen = full
-        LockForegroundService.isMainActivityFocused = focused
         if (!full ||
             LockAccessibilityService.hasDisallowedAppWindow ||
-            (!focused &&
-                !LockForegroundService.isWithinLockTaskGrace() &&
-                !LockForegroundService.isWithinEmergencyDialerGrace())
+            (!hasWindowFocus() && !LockForegroundService.isWithinEmergencyDialerGrace())
         ) {
-            LockForegroundService.showOverlay(this)
+            if (LockAccessibilityService.isServiceRunning) {
+                LockAccessibilityService.enforceNow()
+            } else {
+                LockForegroundService.showOverlay(this)
+            }
         }
     }
 
@@ -254,24 +248,18 @@ class MainActivity : FlutterFragmentActivity() {
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.systemBars())
 
+            val endsAtMs = LockStateStore.getCurrentEndsAtMs(this)
             if (LockStateStore.isScreenPinningEnabled(this) &&
                 am != null &&
                 am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE &&
-                hasWindowFocus() &&
-                isWindowFullscreen() &&
-                !LockAccessibilityService.hasDisallowedAppWindow
+                endsAtMs > 0L &&
+                pinnedForEndsAtMs != endsAtMs
             ) {
-                val nowElapsed = SystemClock.elapsedRealtime()
-                if (nowElapsed - lastLockTaskAttemptElapsedMs >= LOCK_TASK_RETRY_COOLDOWN_MS) {
-                    lastLockTaskAttemptElapsedMs = nowElapsed
-                    LockForegroundService.markLockTaskPromptGrace(2500L)
-                    runCatching { startLockTask() }
-                }
+                pinnedForEndsAtMs = endsAtMs
+                runCatching { startLockTask() }
             }
         } else {
-            lastLockTaskAttemptElapsedMs = 0L
-            lastUnfocusedOverlayHideElapsedMs = 0L
-            LockForegroundService.clearLockTaskPromptGrace()
+            pinnedForEndsAtMs = 0L
             if (am != null && am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) {
                 runCatching { stopLockTask() }
             }
@@ -315,6 +303,26 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     "openUsageAccessSettings" -> {
                         runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                        result.success(true)
+                    }
+                    "requestDeviceAdmin" -> {
+                        LockDeviceAdminReceiver.requestEnable(this)
+                        result.success(true)
+                    }
+                    "removeDeviceAdmin" -> {
+                        result.success(LockDeviceAdminReceiver.removeActiveAdmin(this))
+                    }
+                    "requestBatteryOptimizationExemption" -> {
+                        val directIntent = Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:$packageName")
+                        )
+                        val started = runCatching { startActivity(directIntent) }.isSuccess
+                        if (!started) {
+                            runCatching {
+                                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                            }
+                        }
                         result.success(true)
                     }
                     "getScreenTime" -> {
@@ -366,10 +374,12 @@ class MainActivity : FlutterFragmentActivity() {
                             LockStateStore.ReconcileResult.SESSION_COMPLETED,
                             LockStateStore.ReconcileResult.ENTERED_BREAK -> {
                                 LockNotificationListenerService.onLockEnded(this)
+                                LockAccessibilityService.onLockEnded()
                                 applyLockWindowMode()
                             }
                             LockStateStore.ReconcileResult.ENTERED_FOCUS -> {
                                 LockNotificationListenerService.onLockStarted(this)
+                                LockAccessibilityService.onLockStarted()
                                 LockForegroundService.start(this)
                                 applyLockWindowMode()
                             }
@@ -412,6 +422,7 @@ class MainActivity : FlutterFragmentActivity() {
                         if (res["ok"] == true) {
                             LockForegroundService.start(this)
                             LockNotificationListenerService.onLockStarted(this)
+                            LockAccessibilityService.onLockStarted()
                             applyLockWindowMode()
                         }
                         result.success(res)
@@ -421,6 +432,7 @@ class MainActivity : FlutterFragmentActivity() {
                         if (res["ok"] == true) {
                             LockForegroundService.start(this)
                             LockNotificationListenerService.onLockStarted(this)
+                            LockAccessibilityService.onLockStarted()
                             applyLockWindowMode()
                         }
                         result.success(res)
@@ -430,6 +442,7 @@ class MainActivity : FlutterFragmentActivity() {
                         if (res["ok"] == true) {
                             LockForegroundService.stop(this)
                             LockNotificationListenerService.onLockEnded(this)
+                            LockAccessibilityService.onLockEnded()
                             applyLockWindowMode()
                         }
                         result.success(res)
@@ -448,6 +461,7 @@ class MainActivity : FlutterFragmentActivity() {
                         if (res["ok"] == true) {
                             LockForegroundService.stop(this)
                             LockNotificationListenerService.onLockEnded(this)
+                            LockAccessibilityService.onLockEnded()
                             applyLockWindowMode()
                         }
                         result.success(res)
@@ -457,6 +471,7 @@ class MainActivity : FlutterFragmentActivity() {
                         if (res["ok"] == true) {
                             LockForegroundService.stop(this)
                             LockNotificationListenerService.onLockEnded(this)
+                            LockAccessibilityService.onLockEnded()
                             applyLockWindowMode()
                         }
                         result.success(res)
@@ -558,12 +573,17 @@ class MainActivity : FlutterFragmentActivity() {
         val am = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
         val isInLockTask = am != null && am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
         val usageAccess = ScreenTimeStatsProvider.hasUsageAccess(this)
+        val deviceAdmin = LockDeviceAdminReceiver.isActive(this)
+        val pm = getSystemService(POWER_SERVICE) as? PowerManager
+        val batteryUnrestricted = pm?.isIgnoringBatteryOptimizations(packageName) == true
 
         return mapOf(
             "notificationAccess" to notificationAccess,
             "notifications" to notifications,
             "overlay" to overlay,
             "accessibility" to accessibility,
+            "deviceAdmin" to deviceAdmin,
+            "batteryUnrestricted" to batteryUnrestricted,
             "isInLockTask" to isInLockTask,
             "usageAccess" to usageAccess
         )
@@ -603,9 +623,6 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     companion object {
-        private const val LOCK_TASK_RETRY_COOLDOWN_MS = 10_000L
-        private const val UNFOCUSED_OVERLAY_HIDE_COOLDOWN_MS = 1500L
-
         @Volatile
         private var activeInstance: WeakReference<MainActivity>? = null
 

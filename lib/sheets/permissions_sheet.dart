@@ -31,7 +31,7 @@ class PermissionsSheet extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'Full Phone lock works out of the box with Screen Pinning, even with zero extra permissions.',
+              'LockIn uses Android Accessibility Focus Shield to block apps, floating windows, sidebars, and Settings tampering during active locks.',
               style: TextStyle(
                 fontSize: 13,
                 height: 1.4,
@@ -95,7 +95,67 @@ class PermissionsSheet extends StatelessWidget {
             ),
             const SizedBox(height: 18),
             Text(
-              'Lightweight Core',
+              'Required Lock Core',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: p.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _PermissionTile(
+              title: 'Accessibility Lock Shield',
+              subtitle:
+                  'Enforces Full Phone and Selected Apps locks above other apps, sidebars, and Settings.',
+              granted: perm.accessibility,
+              badge: 'Required',
+              onTap: controller.openAccessibilitySettings,
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Anti-Bypass Hardening',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: p.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _PermissionTile(
+              title: 'Uninstall Protection',
+              subtitle:
+                  'Prevents uninstalling LockIn while locked. You can turn it off here when unlocked.',
+              granted: perm.deviceAdmin,
+              badge: 'Anti-Uninstall',
+              onTap: controller.requestDeviceAdmin,
+              secondaryLabel: perm.deviceAdmin && !controller.state.isLocked
+                  ? 'Disable'
+                  : null,
+              onSecondaryTap: perm.deviceAdmin && !controller.state.isLocked
+                  ? () => controller.removeDeviceAdmin()
+                  : null,
+            ),
+            const SizedBox(height: 10),
+            _PermissionTile(
+              title: 'Unrestricted Battery',
+              subtitle:
+                  'Stops OEM battery savers from killing the lock timer and reboot recovery.',
+              granted: perm.batteryUnrestricted,
+              badge: 'Reboot Safe',
+              onTap: controller.requestBatteryOptimizationExemption,
+            ),
+            const SizedBox(height: 10),
+            _PermissionTile(
+              title: 'Display Over Other Apps',
+              subtitle:
+                  'Draws a backup lock shield right after reboot before Accessibility wakes up.',
+              granted: perm.overlay,
+              badge: 'Backup Shield',
+              onTap: controller.requestOverlayPermission,
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Optional Features',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
@@ -130,33 +190,6 @@ class PermissionsSheet extends StatelessWidget {
               onTap: controller.openUsageAccessSettings,
             ),
             const SizedBox(height: 18),
-            Text(
-              'Optional Strict Shield',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: p.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            _PermissionTile(
-              title: 'Accessibility Lock Shield',
-              subtitle:
-                  'Required for Selected Apps mode and optional anti-unpin enforcement.',
-              granted: perm.accessibility,
-              badge: 'Selected Apps',
-              onTap: controller.openAccessibilitySettings,
-            ),
-            const SizedBox(height: 10),
-            _PermissionTile(
-              title: 'Display Over Other Apps',
-              subtitle:
-                  'Draws the full-screen lock shield if you switch out of LockIn.',
-              granted: perm.overlay,
-              badge: 'Optional',
-              onTap: controller.requestOverlayPermission,
-            ),
-            const SizedBox(height: 18),
             GlassPillButton(
               primary: true,
               onTap: () => Navigator.of(context).pop(),
@@ -175,6 +208,8 @@ class _PermissionTile extends StatelessWidget {
   final bool granted;
   final String badge;
   final VoidCallback onTap;
+  final String? secondaryLabel;
+  final VoidCallback? onSecondaryTap;
 
   const _PermissionTile({
     required this.title,
@@ -182,6 +217,8 @@ class _PermissionTile extends StatelessWidget {
     required this.granted,
     required this.badge,
     required this.onTap,
+    this.secondaryLabel,
+    this.onSecondaryTap,
   });
 
   @override
@@ -246,7 +283,43 @@ class _PermissionTile extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             if (granted)
-              Icon(CupertinoIcons.checkmark_circle_fill, color: p.success, size: 22)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (secondaryLabel != null && onSecondaryTap != null) ...[
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onSecondaryTap,
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 36),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          color: p.danger.withValues(alpha: 0.14),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          secondaryLabel!,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: p.danger,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Icon(
+                    CupertinoIcons.checkmark_circle_fill,
+                    color: p.success,
+                    size: 22,
+                  ),
+                ],
+              )
             else
               Container(
                 constraints: const BoxConstraints(minHeight: 36),

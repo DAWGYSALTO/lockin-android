@@ -1,4 +1,4 @@
- import 'dart:async';
+import 'dart:async';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import '../logic/earn_seal_math_engine.dart';
 import '../services/lock_channel.dart';

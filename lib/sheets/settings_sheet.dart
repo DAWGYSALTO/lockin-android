@@ -79,7 +79,7 @@ class SettingsSheet extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Uses Android Screen Pinning to hide Home and Recents during Full Phone locks.',
+                          'Optional Android Screen Pinning on Full Phone locks. Accessibility Lock Shield enforces locks even with pinning off.',
                           style: TextStyle(
                             fontSize: 12,
                             color: p.textSecondary,

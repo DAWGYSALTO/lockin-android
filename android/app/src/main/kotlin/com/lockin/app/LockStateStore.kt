@@ -103,7 +103,7 @@ object LockStateStore {
             mode = p.getString(KEY_MODE, "full_phone") ?: "full_phone",
             pomodoroActive = pomoActive,
             pomodoroPhase = if (pomoActive) rawPhase else "none",
-            focusMinutes = p.getInt(KEY_POMODORO_FOCUS_MINUTES, 25).coerceIn(1, 180),
+            focusMinutes = p.getInt(KEY_POMODORO_FOCUS_MINUTES, 25).coerceIn(1, 360),
             breakMinutes = p.getInt(KEY_POMODORO_BREAK_MINUTES, 5).coerceIn(1, 60),
             currentRound = p.getInt(KEY_POMODORO_CURRENT_ROUND, 1),
             totalRounds = p.getInt(KEY_POMODORO_TOTAL_ROUNDS, 4).coerceIn(1, 12)
@@ -196,6 +196,12 @@ object LockStateStore {
     fun getMode(context: Context): String {
         if (!isUserUnlocked(context)) return "full_phone"
         return prefs(context).getString(KEY_MODE, "full_phone") ?: "full_phone"
+    }
+
+    @Synchronized
+    fun getCurrentEndsAtMs(context: Context): Long {
+        if (!isUserUnlocked(context)) return 0L
+        return prefs(context).getLong(KEY_ENDS_AT_MS, 0L)
     }
 
     @Synchronized
@@ -338,7 +344,7 @@ object LockStateStore {
             return ReconcileResult.SESSION_COMPLETED
         }
 
-        val focusMin = p.getInt(KEY_POMODORO_FOCUS_MINUTES, 25).coerceIn(1, 180)
+        val focusMin = p.getInt(KEY_POMODORO_FOCUS_MINUTES, 25).coerceIn(1, 360)
         val breakMin = p.getInt(KEY_POMODORO_BREAK_MINUTES, 5).coerceIn(1, 60)
         val totalRounds = p.getInt(KEY_POMODORO_TOTAL_ROUNDS, 4).coerceIn(1, 12)
         var currentRound = p.getInt(KEY_POMODORO_CURRENT_ROUND, 1).coerceIn(1, totalRounds)
@@ -470,7 +476,7 @@ object LockStateStore {
             return mapOf("ok" to false, "error" to "Pick at least one app to lock")
         }
 
-        val cleanFocusMin = pomodoroFocusMinutes.coerceIn(1, 180)
+        val cleanFocusMin = pomodoroFocusMinutes.coerceIn(1, 360)
         val cleanBreakMin = pomodoroBreakMinutes.coerceIn(1, 60)
         val cleanTotalRounds = pomodoroTotalRounds.coerceIn(1, 12)
         val activeMinutes = if (pomodoroEnabled) cleanFocusMin else durationMinutes
@@ -528,7 +534,7 @@ object LockStateStore {
             return mapOf("ok" to false, "error" to "No active Pomodoro break")
         }
 
-        val focusMin = p.getInt(KEY_POMODORO_FOCUS_MINUTES, 25).coerceIn(1, 180)
+        val focusMin = p.getInt(KEY_POMODORO_FOCUS_MINUTES, 25).coerceIn(1, 360)
         val totalRounds = p.getInt(KEY_POMODORO_TOTAL_ROUNDS, 4).coerceIn(1, 12)
         val currentRound = p.getInt(KEY_POMODORO_CURRENT_ROUND, 1).coerceIn(1, totalRounds)
         val nextRound = min(totalRounds, currentRound + 1)
@@ -569,7 +575,7 @@ object LockStateStore {
 
         val nowEpoch = System.currentTimeMillis()
         val startedAt = p.getLong(KEY_STARTED_AT_MS, nowEpoch)
-        val focusMin = p.getInt(KEY_POMODORO_FOCUS_MINUTES, 25).coerceIn(1, 180)
+        val focusMin = p.getInt(KEY_POMODORO_FOCUS_MINUTES, 25).coerceIn(1, 360)
         val completedRounds = max(1, p.getInt(KEY_POMODORO_CURRENT_ROUND, 1))
         val durationMs = completedRounds.toLong() * focusMin.toLong() * 60_000L
         val mode = p.getString(KEY_MODE, "full_phone") ?: "full_phone"
@@ -849,8 +855,10 @@ object LockStateStore {
     }
 
     @Synchronized
-    fun isScreenPinningEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_SCREEN_PINNING_ENABLED, true)
+    fun isScreenPinningEnabled(context: Context): Boolean {
+        if (!isUserUnlocked(context)) return false
+        return prefs(context).getBoolean(KEY_SCREEN_PINNING_ENABLED, false)
+    }
 
     @Synchronized
     fun setThemeMode(context: Context, mode: String) {
@@ -1074,7 +1082,7 @@ object LockStateStore {
         val endsAtMs = if (active) nowEpoch + remainingMs else 0L
         val durationMs = p.getLong(KEY_DURATION_MS, 0L)
         val pomodoroEndsAtMs = if (pomodoroActive) nowEpoch + phaseRemainingMs else 0L
-        val pomodoroFocusMin = p.getInt(KEY_POMODORO_FOCUS_MINUTES, 25).coerceIn(1, 180)
+        val pomodoroFocusMin = p.getInt(KEY_POMODORO_FOCUS_MINUTES, 25).coerceIn(1, 360)
         val pomodoroBreakMin = p.getInt(KEY_POMODORO_BREAK_MINUTES, 5).coerceIn(1, 60)
         val pomodoroTotalRounds = p.getInt(KEY_POMODORO_TOTAL_ROUNDS, 4).coerceIn(1, 12)
         val pomodoroCurrentRound = if (pomodoroActive) p.getInt(KEY_POMODORO_CURRENT_ROUND, 1) else 0
@@ -1204,7 +1212,7 @@ object LockStateStore {
                 "weeklyCompletedSeconds" to weeklyCompletedSec
             ),
             "settings" to mapOf(
-                "screenPinningEnabled" to p.getBoolean(KEY_SCREEN_PINNING_ENABLED, true),
+                "screenPinningEnabled" to p.getBoolean(KEY_SCREEN_PINNING_ENABLED, false),
                 "themeMode" to (p.getString(KEY_THEME_MODE, "dark") ?: "dark")
             ),
             "pomodoro" to mapOf(

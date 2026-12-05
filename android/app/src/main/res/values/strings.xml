@@ -3,4 +3,6 @@
     <string name="accessibility_service_label">LockIn Focus Shield</string>
     <string name="accessibility_service_description">Keeps your phone or selected apps locked until your LockIn focus timer ends.</string>
     <string name="notification_listener_label">LockIn Notification Filter</string>
+    <string name="device_admin_label">LockIn Uninstall Protection</string>
+    <string name="device_admin_description">Blocks uninstalling LockIn while an active focus session is running.</string>
 </resources>

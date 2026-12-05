@@ -233,6 +233,8 @@ class PermissionStatus {
   final bool notifications;
   final bool overlay;
   final bool accessibility;
+  final bool deviceAdmin;
+  final bool batteryUnrestricted;
   final bool usageAccess;
   final bool isInLockTask;
 
@@ -241,12 +243,14 @@ class PermissionStatus {
     required this.notifications,
     required this.overlay,
     required this.accessibility,
+    this.deviceAdmin = false,
+    this.batteryUnrestricted = false,
     this.usageAccess = false,
     required this.isInLockTask,
   });
 
-  // Full Phone mode uses Immersive + Screen Pinning and needs no extra scary permissions.
-  bool get isReadyForFullPhone => true;
+  // Full Phone lock requires Accessibility Focus Shield so it cannot be bypassed by unpinning.
+  bool get isReadyForFullPhone => accessibility;
   bool get isReadyForApps => accessibility;
 
   factory PermissionStatus.fromMap(Map<dynamic, dynamic>? map) {
@@ -256,6 +260,8 @@ class PermissionStatus {
         notifications: true,
         overlay: false,
         accessibility: false,
+        deviceAdmin: false,
+        batteryUnrestricted: false,
         usageAccess: false,
         isInLockTask: false,
       );
@@ -265,6 +271,8 @@ class PermissionStatus {
       notifications: map['notifications'] != false,
       overlay: map['overlay'] == true,
       accessibility: map['accessibility'] == true,
+      deviceAdmin: map['deviceAdmin'] == true,
+      batteryUnrestricted: map['batteryUnrestricted'] == true,
       usageAccess: map['usageAccess'] == true,
       isInLockTask: map['isInLockTask'] == true,
     );
@@ -483,7 +491,7 @@ class PomodoroInfo {
     return PomodoroInfo(
       active: active,
       phase: active ? phase : 'none',
-      focusMinutes: ((map['focusMinutes'] as num?)?.toInt() ?? 25).clamp(1, 180),
+      focusMinutes: ((map['focusMinutes'] as num?)?.toInt() ?? 25).clamp(1, 360),
       breakMinutes: ((map['breakMinutes'] as num?)?.toInt() ?? 5).clamp(1, 60),
       totalRounds: ((map['totalRounds'] as num?)?.toInt() ?? 4).clamp(1, 12),
       currentRound: ((map['currentRound'] as num?)?.toInt() ?? 0).clamp(0, 12),
@@ -569,7 +577,7 @@ class LockStateSnapshot {
       stats: FocusStats.fromMap(null),
       schedules: const [],
       pomodoro: const PomodoroInfo.inactive(),
-      screenPinningEnabled: true,
+      screenPinningEnabled: false,
       themeMode: 'dark',
       serverNowMs: now,
     );
@@ -617,7 +625,7 @@ class LockStateSnapshot {
           .map(AutoLockSchedule.fromMap)
           .toList(),
       pomodoro: PomodoroInfo.fromMap(map['pomodoro'] as Map<dynamic, dynamic>?),
-      screenPinningEnabled: settings?['screenPinningEnabled'] != false,
+      screenPinningEnabled: settings?['screenPinningEnabled'] == true,
       themeMode: (settings?['themeMode'] as String?) ?? 'dark',
       serverNowMs: (map['serverNowMs'] as num?)?.toInt() ??
           DateTime.now().millisecondsSinceEpoch,
@@ -729,7 +737,7 @@ class LockController extends ChangeNotifier {
   }
 
   void setPomodoroFocusMinutes(int minutes) {
-    _pomodoroFocusMinutes = minutes.clamp(1, 180);
+    _pomodoroFocusMinutes = minutes.clamp(1, 360);
     notifyListeners();
   }
 
@@ -1167,6 +1175,28 @@ class LockController extends ChangeNotifier {
 
   Future<void> openUsageAccessSettings() async {
     await _invokeSafe('openUsageAccessSettings');
+  }
+
+  Future<void> requestDeviceAdmin() async {
+    await _invokeSafe('requestDeviceAdmin');
+  }
+
+  Future<ActionResult> removeDeviceAdmin() async {
+    try {
+      final res =
+          await _channel.invokeMapMethod<dynamic, dynamic>('removeDeviceAdmin');
+      await refresh();
+      return ActionResult(
+        ok: res?['ok'] == true,
+        error: res?['error'] as String?,
+      );
+    } on MissingPluginException {
+      return const ActionResult(ok: false, error: 'Unavailable');
+    }
+  }
+
+  Future<void> requestBatteryOptimizationExemption() async {
+    await _invokeSafe('requestBatteryOptimizationExemption');
   }
 
   Future<void> startScreenPinning() async {

@@ -1508,32 +1508,51 @@ void main() {
     });
   });
 
-  group('Pomodoro mode model & widget tests', () {
-    test('PomodoroInfo.fromMap, LockStateSnapshot, and controller total time compute cleanly', () {
+  group('Pomodoro mode model, security perms & widget tests', () {
+    test('PomodoroInfo, PermissionStatus, and controller total time compute cleanly', () {
       const inactive = PomodoroInfo.inactive();
       expect(inactive.active, isFalse);
       expect(inactive.phase, 'none');
       expect(inactive.isFocus, isFalse);
       expect(inactive.isBreak, isFalse);
 
+      final emptySnap = LockStateSnapshot.fromMap({'isLocked': false});
+      expect(emptySnap.screenPinningEnabled, isFalse);
+
+      final defaultPerm = PermissionStatus.fromMap(null);
+      expect(defaultPerm.deviceAdmin, isFalse);
+      expect(defaultPerm.batteryUnrestricted, isFalse);
+      expect(defaultPerm.isReadyForFullPhone, isFalse);
+      expect(defaultPerm.isReadyForApps, isFalse);
+
+      final readyPerm = PermissionStatus.fromMap({
+        'accessibility': true,
+        'deviceAdmin': true,
+        'batteryUnrestricted': true,
+      });
+      expect(readyPerm.deviceAdmin, isTrue);
+      expect(readyPerm.batteryUnrestricted, isTrue);
+      expect(readyPerm.isReadyForFullPhone, isTrue);
+      expect(readyPerm.isReadyForApps, isTrue);
+
       final focusSnap = LockStateSnapshot.fromMap({
         'isLocked': true,
         'pomodoro': {
           'active': true,
           'phase': 'focus',
-          'focusMinutes': 45,
+          'focusMinutes': 240,
           'breakMinutes': 10,
           'totalRounds': 3,
           'currentRound': 2,
           'phaseEndsAtMs': 1700000000000,
           'phaseRemainingSeconds': 1800,
-          'phaseDurationSeconds': 2700,
+          'phaseDurationSeconds': 14400,
         },
       });
       expect(focusSnap.pomodoro.active, isTrue);
       expect(focusSnap.pomodoro.isFocus, isTrue);
       expect(focusSnap.pomodoro.isBreak, isFalse);
-      expect(focusSnap.pomodoro.focusMinutes, 45);
+      expect(focusSnap.pomodoro.focusMinutes, 240);
       expect(focusSnap.pomodoro.breakMinutes, 10);
       expect(focusSnap.pomodoro.totalRounds, 3);
       expect(focusSnap.pomodoro.currentRound, 2);
@@ -1548,44 +1567,89 @@ void main() {
       expect(ctrl.pomodoroTotalMinutes, 165); // 3*45 + 2*15
     });
 
-    testWidgets('HomeScreen toggles Pomodoro breaks config card and restores timer picker cleanly', (tester) async {
+    testWidgets('Full Phone lock gates on Accessibility Lock Shield and shows hardening tiles', (tester) async {
+      final controller = _TestLockController(
+        LockStateSnapshot.empty(),
+        permissions: PermissionStatus.fromMap({'accessibility': false}),
+      );
+      await tester.pumpWidget(LockInApp(controller: controller));
+      await tester.pump();
+
+      expect(find.text('Enable Lock Shield for Full Phone'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Lock Phone · 1h'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lock Phone · 1h'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Required Lock Core'), findsOneWidget);
+      expect(find.text('Accessibility Lock Shield'), findsOneWidget);
+      expect(find.text('Anti-Bypass Hardening'), findsOneWidget);
+      expect(find.text('Uninstall Protection'), findsOneWidget);
+      expect(find.text('Unrestricted Battery'), findsOneWidget);
+    });
+
+    testWidgets('HomeScreen switches Timer and Pomodoro tabs with separate Focus/Break scrollable sheets and Rounds stepper', (tester) async {
       final controller = _TestLockController(LockStateSnapshot.empty());
       await tester.pumpWidget(LockInApp(controller: controller));
       await tester.pump();
 
-      expect(find.text('Pomodoro breaks'), findsOneWidget);
-      expect(find.text('Focus blocks with timed breaks'), findsOneWidget);
+      expect(find.text('Timer'), findsOneWidget);
+      expect(find.text('Pomodoro'), findsOneWidget);
       expect(find.byType(CupertinoTimerPicker), findsOneWidget);
+      expect(find.text('Lock Phone · 1h'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Pomodoro breaks'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Pomodoro breaks'));
+      await tester.tap(find.text('Pomodoro'));
       await tester.pumpAndSettle();
 
       expect(controller.pomodoroEnabled, isTrue);
       expect(find.byType(CupertinoTimerPicker), findsNothing);
-      expect(find.text('Pomodoro Cycle'), findsOneWidget);
-      expect(find.text('Total 1h 55m'), findsOneWidget);
+      expect(find.text('Focus Timer'), findsOneWidget);
+      expect(find.text('Break Timer'), findsOneWidget);
+      expect(find.text('Rounds'), findsOneWidget);
+      expect(find.text('4 focus · 3 breaks'), findsOneWidget);
       expect(find.text('Start Pomodoro · 4×25m'), findsOneWidget);
-      expect(find.text('25m focus · 5m break · 4 rounds'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('45m'));
+      // Configure Focus Timer in its dedicated scrollable picker sheet
+      await tester.tap(find.text('Focus Timer'));
       await tester.pumpAndSettle();
+
+      expect(find.byType(CupertinoTimerPicker), findsOneWidget);
+      expect(find.text('Selected: 25m per round'), findsOneWidget);
       await tester.tap(find.text('45m'));
       await tester.pump();
-
-      await tester.ensureVisible(find.text('6'));
+      expect(find.text('Selected: 45m per round'), findsOneWidget);
+      await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('6'));
+
+      // Configure Break Timer in its own dedicated scrollable picker sheet
+      await tester.ensureVisible(find.text('Break Timer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Break Timer'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CupertinoPicker), findsOneWidget);
+      expect(find.text('Selected: 5m unlocked break'), findsOneWidget);
+      await tester.tap(find.text('10m'));
+      await tester.pumpAndSettle();
+      expect(find.text('Selected: 10m unlocked break'), findsOneWidget);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+
+      // Increment Rounds via dedicated '+' stepper button
+      await tester.ensureVisible(find.byIcon(CupertinoIcons.plus));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(CupertinoIcons.plus));
       await tester.pump();
 
-      expect(find.text('Start Pomodoro · 6×45m'), findsOneWidget);
+      expect(controller.pomodoroTotalRounds, 5);
+      expect(find.text('5 focus · 4 breaks'), findsOneWidget);
+      expect(find.text('Start Pomodoro · 5×45m'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Pomodoro breaks'));
+      // Switch back to Timer tab: independent duration wheel is preserved
+      await tester.ensureVisible(find.text('Timer'));
       await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Pomodoro breaks'));
+      await tester.tap(find.text('Timer'));
       await tester.pumpAndSettle();
 
       expect(controller.pomodoroEnabled, isFalse);
@@ -1676,7 +1740,7 @@ void main() {
       expect(controller.stopPomodoroSessionCalled, isTrue);
       expect(controller.state.isLocked, isFalse);
       expect(controller.state.pomodoro.active, isFalse);
-      expect(find.text('Pomodoro breaks'), findsOneWidget);
+      expect(find.text('Pomodoro'), findsOneWidget);
     });
   });
 }

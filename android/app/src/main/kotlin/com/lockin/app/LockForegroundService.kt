@@ -42,6 +42,7 @@ class LockForegroundService : Service() {
             when (transition) {
                 LockStateStore.ReconcileResult.SESSION_COMPLETED -> {
                     removeOverlay()
+                    LockAccessibilityService.onLockEnded()
                     LockNotificationListenerService.onLockEnded(this@LockForegroundService)
                     postCompletionNotification()
                     MainActivity.onLockStateUpdatedFromService()
@@ -51,16 +52,20 @@ class LockForegroundService : Service() {
                 }
                 LockStateStore.ReconcileResult.ENTERED_BREAK -> {
                     removeOverlay()
+                    LockAccessibilityService.onLockEnded()
                     LockNotificationListenerService.onLockEnded(this@LockForegroundService)
                     postPomodoroBreakNotification()
                     MainActivity.onLockStateUpdatedFromService()
                 }
                 LockStateStore.ReconcileResult.ENTERED_FOCUS -> {
                     LockNotificationListenerService.onLockStarted(this@LockForegroundService)
+                    LockAccessibilityService.onLockStarted()
                     postPomodoroFocusNotification()
                     MainActivity.onLockStateUpdatedFromService()
                     if (LockStateStore.getMode(this@LockForegroundService) == "full_phone") {
-                        showOverlayView()
+                        if (!LockAccessibilityService.isServiceRunning) {
+                            showOverlayView()
+                        }
                         launchMainActivityFromService()
                     }
                 }
@@ -69,6 +74,7 @@ class LockForegroundService : Service() {
 
             if (!LockStateStore.hasActiveSession(this@LockForegroundService)) {
                 removeOverlay()
+                LockAccessibilityService.onLockEnded()
                 MainActivity.onLockStateUpdatedFromService()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -77,14 +83,20 @@ class LockForegroundService : Service() {
 
             val isLocked = LockStateStore.isLocked(this@LockForegroundService)
             if (isLocked && LockStateStore.getMode(this@LockForegroundService) == "full_phone") {
-                val safeForeground = isMainActivityResumed &&
-                    isMainActivityFullscreen &&
-                    !LockAccessibilityService.hasDisallowedAppWindow &&
-                    (isMainActivityFocused || isWithinLockTaskGrace())
-                val inDialer = isWithinEmergencyDialerGrace() ||
-                    LockAccessibilityService.isSafeCallPackageInForeground
-                if (!safeForeground && !inDialer && overlayView == null && Settings.canDrawOverlays(this@LockForegroundService)) {
-                    showOverlayView()
+                if (LockAccessibilityService.isServiceRunning) {
+                    if (overlayView != null) {
+                        removeOverlay()
+                    }
+                } else {
+                    val safeForeground = isMainActivityResumed &&
+                        isMainActivityFullscreen &&
+                        isMainActivityFocused &&
+                        !LockAccessibilityService.hasDisallowedAppWindow
+                    val inDialer = isWithinEmergencyDialerGrace() ||
+                        LockAccessibilityService.isSafeCallPackageInForeground
+                    if (!safeForeground && !inDialer && overlayView == null && Settings.canDrawOverlays(this@LockForegroundService)) {
+                        showOverlayView()
+                    }
                 }
             } else if (!isLocked && overlayView != null) {
                 removeOverlay()
@@ -120,15 +132,15 @@ class LockForegroundService : Service() {
             }
             ACTION_SHOW_OVERLAY -> {
                 if (LockStateStore.isLocked(this) && LockStateStore.getMode(this) == "full_phone") {
-                    showOverlayView()
+                    if (LockAccessibilityService.isServiceRunning) {
+                        LockAccessibilityService.enforceNow()
+                    } else {
+                        showOverlayView()
+                    }
                 }
             }
             ACTION_HIDE_OVERLAY -> {
-                val lockedFullPhone = LockStateStore.isLocked(this) &&
-                    LockStateStore.getMode(this) == "full_phone"
-                if (!lockedFullPhone) {
-                    removeOverlay()
-                } else if (isMainActivityResumed &&
+                if (isMainActivityResumed &&
                     isMainActivityFullscreen &&
                     !LockAccessibilityService.hasDisallowedAppWindow
                 ) {
@@ -176,16 +188,16 @@ class LockForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun launchMainActivityFromService() {
-        val needsFreshFullscreenTask = !isMainActivityFullscreen ||
+        val needsTaskReset = !isMainActivityFullscreen ||
             LockAccessibilityService.hasDisallowedAppWindow
-        if (!needsFreshFullscreenTask) {
+        if (!needsTaskReset) {
             runCatching {
                 val am = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
                 am?.appTasks?.firstOrNull()?.moveToFront()
             }
         }
         val launch = Intent(this, MainActivity::class.java).apply {
-            if (needsFreshFullscreenTask) {
+            if (needsTaskReset) {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TASK
@@ -271,7 +283,7 @@ class LockForegroundService : Service() {
             }
             setOnClickListener {
                 val now = SystemClock.elapsedRealtime()
-                if (now - lastReturnTapElapsedMs < 800L) return@setOnClickListener
+                if (now - lastReturnTapElapsedMs < 450L) return@setOnClickListener
                 lastReturnTapElapsedMs = now
                 clearEmergencyDialerGrace()
                 // Overlay stays anchored until MainActivity confirms it is fullscreen.
@@ -483,21 +495,10 @@ class LockForegroundService : Service() {
         var isOverlayShowing: Boolean = false
 
         @Volatile
-        var lockTaskPromptGraceUntilElapsedMs: Long = 0L
-
-        @Volatile
         var emergencyDialerGraceUntilElapsedMs: Long = 0L
 
         @Volatile
         var lastReturnTapElapsedMs: Long = 0L
-
-        fun markLockTaskPromptGrace(durationMs: Long = 5000L) {
-            lockTaskPromptGraceUntilElapsedMs = SystemClock.elapsedRealtime() + durationMs
-        }
-
-        fun clearLockTaskPromptGrace() {
-            lockTaskPromptGraceUntilElapsedMs = 0L
-        }
 
         fun markEmergencyDialerGrace(durationMs: Long = 4500L) {
             emergencyDialerGraceUntilElapsedMs = SystemClock.elapsedRealtime() + durationMs
@@ -506,9 +507,6 @@ class LockForegroundService : Service() {
         fun clearEmergencyDialerGrace() {
             emergencyDialerGraceUntilElapsedMs = 0L
         }
-
-        fun isWithinLockTaskGrace(): Boolean =
-            SystemClock.elapsedRealtime() < lockTaskPromptGraceUntilElapsedMs
 
         fun isWithinEmergencyDialerGrace(): Boolean =
             SystemClock.elapsedRealtime() < emergencyDialerGraceUntilElapsedMs
