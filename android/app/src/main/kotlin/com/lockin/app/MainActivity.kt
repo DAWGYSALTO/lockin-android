@@ -68,15 +68,18 @@ class MainActivity : FlutterFragmentActivity() {
         LockForegroundService.isMainActivityResumed = false
         LockForegroundService.isMainActivityFocused = false
         LockForegroundService.isMainActivityFullscreen = false
+        LockForegroundService.isMainActivityInFreeformOrSplit = false
         super.onDestroy()
     }
 
     override fun onResume() {
         super.onResume()
         activeInstance = WeakReference(this)
+        val full = isWindowFullscreen()
         LockForegroundService.isMainActivityResumed = true
-        LockForegroundService.isMainActivityFullscreen = isWindowFullscreen()
+        LockForegroundService.isMainActivityFullscreen = full
         LockForegroundService.isMainActivityFocused = hasWindowFocus()
+        LockForegroundService.isMainActivityInFreeformOrSplit = !full
 
         when (LockStateStore.reconcileSession(this)) {
             LockStateStore.ReconcileResult.SESSION_COMPLETED,
@@ -119,31 +122,41 @@ class MainActivity : FlutterFragmentActivity() {
         LockForegroundService.isMainActivityFocused = hasFocus
         val full = isWindowFullscreen()
         LockForegroundService.isMainActivityFullscreen = full
+        LockForegroundService.isMainActivityInFreeformOrSplit = !full
 
         if (hasFocus) {
             cancelFocusVerify()
             if (LockStateStore.isLocked(this) &&
                 LockStateStore.getMode(this) == "full_phone" &&
-                (!full || LockAccessibilityService.hasDisallowedAppWindow)
+                !full
             ) {
                 if (LockAccessibilityService.isServiceRunning) {
-                    LockAccessibilityService.enforceNow()
+                    LockAccessibilityService.onFreeformDetected()
                 } else {
                     LockForegroundService.showOverlay(this)
                 }
             } else {
                 applyLockWindowMode()
+                if (LockStateStore.isLocked(this) && LockStateStore.getMode(this) == "full_phone") {
+                    LockAccessibilityService.onMainActivityResumed()
+                }
             }
         } else if (LockStateStore.isLocked(this) && LockStateStore.getMode(this) == "full_phone") {
-            if (!full || LockAccessibilityService.hasDisallowedAppWindow) {
+            if (LockAccessibilityService.isShieldShowing ||
+                LockForegroundService.isOverlayShowing ||
+                LockForegroundService.isWithinEmergencyDialerGrace()
+            ) {
+                return
+            }
+            if (!full) {
                 cancelFocusVerify()
                 if (LockAccessibilityService.isServiceRunning) {
-                    LockAccessibilityService.enforceNow()
+                    LockAccessibilityService.onFreeformDetected()
                 } else {
                     LockForegroundService.showOverlay(this)
                 }
-            } else if (!LockForegroundService.isWithinEmergencyDialerGrace()) {
-                scheduleFocusVerify(200L)
+            } else {
+                scheduleFocusVerify(450L)
             }
         }
     }
@@ -152,12 +165,17 @@ class MainActivity : FlutterFragmentActivity() {
         super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
         val full = !isInMultiWindowMode && isWindowFullscreen()
         LockForegroundService.isMainActivityFullscreen = full
+        LockForegroundService.isMainActivityInFreeformOrSplit = isInMultiWindowMode || !full
         if ((isInMultiWindowMode || !full) &&
             LockStateStore.isLocked(this) &&
             LockStateStore.getMode(this) == "full_phone"
         ) {
             cancelFocusVerify()
-            LockForegroundService.showOverlay(this)
+            if (LockAccessibilityService.isServiceRunning) {
+                LockAccessibilityService.onFreeformDetected()
+            } else {
+                LockForegroundService.showOverlay(this)
+            }
         }
     }
 
@@ -168,10 +186,13 @@ class MainActivity : FlutterFragmentActivity() {
         cancelFocusVerify()
         if (LockStateStore.isLocked(this) &&
             LockStateStore.getMode(this) == "full_phone" &&
-            Settings.canDrawOverlays(this) &&
             !LockForegroundService.isWithinEmergencyDialerGrace()
         ) {
-            LockForegroundService.showOverlay(this)
+            if (LockAccessibilityService.isServiceRunning) {
+                LockAccessibilityService.showShieldOnly()
+            } else if (Settings.canDrawOverlays(this)) {
+                LockForegroundService.showOverlay(this)
+            }
         }
     }
 
@@ -206,13 +227,15 @@ class MainActivity : FlutterFragmentActivity() {
     private fun handleFullPhoneResumeOrFocusCheck() {
         val full = isWindowFullscreen()
         LockForegroundService.isMainActivityFullscreen = full
-        if (full && !LockAccessibilityService.hasDisallowedAppWindow) {
+        LockForegroundService.isMainActivityInFreeformOrSplit = !full
+        if (full) {
             LockForegroundService.hideOverlay(this)
-            scheduleFocusVerify(350L)
+            LockAccessibilityService.onMainActivityResumed()
+            scheduleFocusVerify(450L)
         } else {
             cancelFocusVerify()
             if (LockAccessibilityService.isServiceRunning) {
-                LockAccessibilityService.enforceNow()
+                LockAccessibilityService.onFreeformDetected()
             } else {
                 LockForegroundService.showOverlay(this)
             }
@@ -223,14 +246,24 @@ class MainActivity : FlutterFragmentActivity() {
         if (!LockStateStore.isLocked(this) || LockStateStore.getMode(this) != "full_phone") {
             return
         }
+        if (LockAccessibilityService.isShieldShowing ||
+            LockForegroundService.isOverlayShowing ||
+            LockForegroundService.isWithinEmergencyDialerGrace()
+        ) {
+            return
+        }
         val full = isWindowFullscreen()
         LockForegroundService.isMainActivityFullscreen = full
-        if (!full ||
-            LockAccessibilityService.hasDisallowedAppWindow ||
-            (!hasWindowFocus() && !LockForegroundService.isWithinEmergencyDialerGrace())
-        ) {
+        LockForegroundService.isMainActivityInFreeformOrSplit = !full
+        if (!full) {
             if (LockAccessibilityService.isServiceRunning) {
-                LockAccessibilityService.enforceNow()
+                LockAccessibilityService.onFreeformDetected()
+            } else {
+                LockForegroundService.showOverlay(this)
+            }
+        } else if (!hasWindowFocus() && LockAccessibilityService.hasDisallowedAppWindow) {
+            if (LockAccessibilityService.isServiceRunning) {
+                LockAccessibilityService.showShieldOnly()
             } else {
                 LockForegroundService.showOverlay(this)
             }

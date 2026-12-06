@@ -133,7 +133,7 @@ class LockForegroundService : Service() {
             ACTION_SHOW_OVERLAY -> {
                 if (LockStateStore.isLocked(this) && LockStateStore.getMode(this) == "full_phone") {
                     if (LockAccessibilityService.isServiceRunning) {
-                        LockAccessibilityService.enforceNow()
+                        LockAccessibilityService.showShieldOnly()
                     } else {
                         showOverlayView()
                     }
@@ -174,7 +174,12 @@ class LockForegroundService : Service() {
             isMainActivityResumed = false
             isMainActivityFocused = false
             isMainActivityFullscreen = false
-            showOverlayView()
+            isMainActivityInFreeformOrSplit = false
+            if (LockAccessibilityService.isServiceRunning) {
+                LockAccessibilityService.showShieldOnly()
+            } else {
+                showOverlayView()
+            }
         }
         super.onTaskRemoved(rootIntent)
     }
@@ -188,8 +193,7 @@ class LockForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun launchMainActivityFromService() {
-        val needsTaskReset = !isMainActivityFullscreen ||
-            LockAccessibilityService.hasDisallowedAppWindow
+        val needsTaskReset = isMainActivityInFreeformOrSplit
         if (!needsTaskReset) {
             runCatching {
                 val am = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
@@ -475,7 +479,7 @@ class LockForegroundService : Service() {
         private const val CHANNEL_COMPLETE = "lockin_complete"
         private const val NOTIF_ONGOING_ID = 1001
         private const val NOTIF_COMPLETE_ID = 1002
-        private const val WATCHDOG_INTERVAL_MS = 250L
+        private const val WATCHDOG_INTERVAL_MS = 500L
 
         const val ACTION_START = "com.lockin.app.START"
         const val ACTION_STOP = "com.lockin.app.STOP"
@@ -490,6 +494,9 @@ class LockForegroundService : Service() {
 
         @Volatile
         var isMainActivityFullscreen: Boolean = false
+
+        @Volatile
+        var isMainActivityInFreeformOrSplit: Boolean = false
 
         @Volatile
         var isOverlayShowing: Boolean = false

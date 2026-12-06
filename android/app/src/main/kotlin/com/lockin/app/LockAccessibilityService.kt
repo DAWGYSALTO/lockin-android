@@ -1,14 +1,17 @@
 package com.lockin.app
 
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
@@ -33,6 +36,24 @@ class LockAccessibilityService : AccessibilityService() {
     private var lastReturnTapElapsedMs = 0L
     private var transientShieldUntilElapsedMs = 0L
     private var watchdogRunning = false
+
+    private val delayedLaunchRunnable = Runnable {
+        if (LockStateStore.isLocked(this@LockAccessibilityService) &&
+            LockStateStore.getMode(this@LockAccessibilityService) == "full_phone" &&
+            !LockForegroundService.isMainActivityResumed &&
+            isDeviceAwakeAndUnlocked()
+        ) {
+            launchMainActivity()
+        }
+    }
+
+    private fun isDeviceAwakeAndUnlocked(): Boolean {
+        val pm = getSystemService(POWER_SERVICE) as? PowerManager
+        if (pm != null && !pm.isInteractive) return false
+        val km = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
+        if (km != null && km.isKeyguardLocked) return false
+        return true
+    }
 
     private val watchdogRunnable = object : Runnable {
         override fun run() {
@@ -86,7 +107,7 @@ class LockAccessibilityService : AccessibilityService() {
             LockForegroundService.start(this)
             if (LockStateStore.isLocked(this)) {
                 startWatchdog()
-                if (LockStateStore.getMode(this) == "full_phone") {
+                if (LockStateStore.getMode(this) == "full_phone" && isDeviceAwakeAndUnlocked()) {
                     showAccessibilityShield()
                     launchMainActivity()
                 }
@@ -96,9 +117,11 @@ class LockAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         stopWatchdog()
+        mainHandler.removeCallbacks(delayedLaunchRunnable)
         hideAccessibilityShield()
         isSafeCallPackageInForeground = false
         hasDisallowedAppWindow = false
+        isShieldShowing = false
         isServiceRunning = false
         if (instance === this) instance = null
         return super.onUnbind(intent)
@@ -106,9 +129,11 @@ class LockAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         stopWatchdog()
+        mainHandler.removeCallbacks(delayedLaunchRunnable)
         hideAccessibilityShield()
         isSafeCallPackageInForeground = false
         hasDisallowedAppWindow = false
+        isShieldShowing = false
         isServiceRunning = false
         if (instance === this) instance = null
         super.onDestroy()
@@ -174,11 +199,20 @@ class LockAccessibilityService : AccessibilityService() {
     private fun stopWatchdog() {
         watchdogRunning = false
         mainHandler.removeCallbacks(watchdogRunnable)
+        mainHandler.removeCallbacks(delayedLaunchRunnable)
     }
 
     private fun evaluateFullPhoneState(eventPackage: String? = null) {
+        if (!isDeviceAwakeAndUnlocked()) {
+            mainHandler.removeCallbacks(delayedLaunchRunnable)
+            return
+        }
+
         val disallowedPkg = hasDisallowedApplicationWindow() ?: run {
-            if (eventPackage != null && !SAFE_PACKAGES.contains(eventPackage)) {
+            if (!LockForegroundService.isMainActivityResumed &&
+                eventPackage != null &&
+                !SAFE_PACKAGES.contains(eventPackage)
+            ) {
                 eventPackage
             } else {
                 null
@@ -189,9 +223,11 @@ class LockAccessibilityService : AccessibilityService() {
         hasDisallowedAppWindow = !inDialer && disallowedPkg != null
         val lockInIsSoleFullscreen = LockForegroundService.isMainActivityResumed &&
             LockForegroundService.isMainActivityFullscreen &&
+            !LockForegroundService.isMainActivityInFreeformOrSplit &&
             disallowedPkg == null
 
         if (inDialer || lockInIsSoleFullscreen) {
+            mainHandler.removeCallbacks(delayedLaunchRunnable)
             hideAccessibilityShield()
             return
         }
@@ -201,16 +237,24 @@ class LockAccessibilityService : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         val isSensitive = disallowedPkg != null &&
             SETTINGS_AND_INSTALLER_PACKAGES.contains(disallowedPkg)
+        val isOverlayOrSplitIntrusion = disallowedPkg == "split_screen" ||
+            LockForegroundService.isMainActivityInFreeformOrSplit ||
+            (LockForegroundService.isMainActivityResumed && disallowedPkg != null)
 
-        if (now - lastActionElapsedMs >= ACTION_THROTTLE_MS) {
+        if ((isSensitive || isOverlayOrSplitIntrusion) &&
+            now - lastActionElapsedMs >= ACTION_THROTTLE_MS
+        ) {
             lastActionElapsedMs = now
+            lastRedirectElapsedMs = now
             if (isSensitive) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
             }
             performGlobalAction(GLOBAL_ACTION_HOME)
-        }
-
-        if (now - lastRedirectElapsedMs >= REDIRECT_THROTTLE_MS) {
+            mainHandler.removeCallbacks(delayedLaunchRunnable)
+            mainHandler.postDelayed(delayedLaunchRunnable, LAUNCH_AFTER_HOME_DELAY_MS)
+        } else if (!LockForegroundService.isMainActivityResumed &&
+            now - lastRedirectElapsedMs >= REDIRECT_THROTTLE_MS
+        ) {
             lastRedirectElapsedMs = now
             launchMainActivity()
         }
@@ -237,19 +281,52 @@ class LockAccessibilityService : AccessibilityService() {
 
     private fun hasDisallowedApplicationWindow(): String? {
         val winList = runCatching { windows }.getOrNull() ?: emptyList()
+        val dm = resources.displayMetrics
+        val screenW = dm.widthPixels
+        val screenH = dm.heightPixels
+        var lockInWin: AccessibilityWindowInfo? = null
+
         for (win in winList) {
             if (win.type == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER) {
                 return "split_screen"
             }
             if (win.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
             val rootPkg = runCatching { win.root?.packageName?.toString() }.getOrNull() ?: continue
-            if (!SAFE_PACKAGES.contains(rootPkg)) {
+            if (rootPkg == packageName) {
+                if (lockInWin == null || win.layer > lockInWin.layer) {
+                    lockInWin = win
+                }
+            }
+        }
+
+        val rect = Rect()
+        for (win in winList) {
+            if (win.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            val rootPkg = runCatching { win.root?.packageName?.toString() }.getOrNull() ?: continue
+            if (SAFE_PACKAGES.contains(rootPkg)) continue
+
+            win.getBoundsInScreen(rect)
+            if (screenW > 0 && screenH > 0 &&
+                (rect.width() < (screenW * 0.20f).toInt() ||
+                    rect.height() < (screenH * 0.12f).toInt())
+            ) {
+                continue
+            }
+
+            if (lockInWin != null) {
+                if (win.layer > lockInWin.layer || win.isFocused || win.isActive) {
+                    return rootPkg
+                }
+            } else {
                 return rootPkg
             }
         }
-        val activeRootPkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
-        if (activeRootPkg != null && !SAFE_PACKAGES.contains(activeRootPkg)) {
-            return activeRootPkg
+
+        if (lockInWin == null) {
+            val activeRootPkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+            if (activeRootPkg != null && !SAFE_PACKAGES.contains(activeRootPkg)) {
+                return activeRootPkg
+            }
         }
         return null
     }
@@ -257,7 +334,7 @@ class LockAccessibilityService : AccessibilityService() {
     private fun launchMainActivity() {
         val intent = Intent(this, MainActivity::class.java).apply {
             if (LockStateStore.getMode(this@LockAccessibilityService) == "full_phone" &&
-                !LockForegroundService.isMainActivityFullscreen
+                LockForegroundService.isMainActivityInFreeformOrSplit
             ) {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -267,8 +344,7 @@ class LockAccessibilityService : AccessibilityService() {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
                 )
             }
         }
@@ -345,11 +421,10 @@ class LockAccessibilityService : AccessibilityService() {
             }
             setOnClickListener {
                 val now = SystemClock.elapsedRealtime()
-                if (now - lastReturnTapElapsedMs < 450L) return@setOnClickListener
+                if (now - lastReturnTapElapsedMs < 600L) return@setOnClickListener
                 lastReturnTapElapsedMs = now
                 LockForegroundService.clearEmergencyDialerGrace()
                 // Never remove the shield here; watchdog drops it only once MainActivity is sole fullscreen.
-                performGlobalAction(GLOBAL_ACTION_HOME)
                 launchMainActivity()
             }
         }
@@ -394,10 +469,13 @@ class LockAccessibilityService : AccessibilityService() {
         runCatching {
             wm.addView(root, params)
             shieldView = root
+            isShieldShowing = true
         }
     }
 
     private fun hideAccessibilityShield() {
+        mainHandler.removeCallbacks(delayedLaunchRunnable)
+        isShieldShowing = false
         val view = shieldView ?: return
         runCatching { windowManager?.removeViewImmediate(view) }
         shieldView = null
@@ -447,15 +525,19 @@ class LockAccessibilityService : AccessibilityService() {
     }
 
     companion object {
-        private const val WATCHDOG_INTERVAL_MS = 250L
-        private const val ACTION_THROTTLE_MS = 250L
-        private const val REDIRECT_THROTTLE_MS = 700L
+        private const val WATCHDOG_INTERVAL_MS = 500L
+        private const val ACTION_THROTTLE_MS = 1500L
+        private const val REDIRECT_THROTTLE_MS = 2500L
+        private const val LAUNCH_AFTER_HOME_DELAY_MS = 350L
 
         @Volatile
         var isSafeCallPackageInForeground: Boolean = false
 
         @Volatile
         var hasDisallowedAppWindow: Boolean = false
+
+        @Volatile
+        var isShieldShowing: Boolean = false
 
         @Volatile
         var isServiceRunning: Boolean = false
@@ -478,6 +560,7 @@ class LockAccessibilityService : AccessibilityService() {
         fun onLockEnded() {
             isSafeCallPackageInForeground = false
             hasDisallowedAppWindow = false
+            isShieldShowing = false
             val svc = instance ?: return
             svc.mainHandler.post {
                 svc.stopWatchdog()
@@ -485,16 +568,55 @@ class LockAccessibilityService : AccessibilityService() {
             }
         }
 
-        fun enforceNow() {
+        fun showShieldOnly() {
+            val svc = instance ?: return
+            svc.mainHandler.post {
+                if (!LockStateStore.isLocked(svc) ||
+                    LockStateStore.getMode(svc) != "full_phone" ||
+                    !svc.isDeviceAwakeAndUnlocked()
+                ) {
+                    return@post
+                }
+                svc.startWatchdog()
+                svc.showAccessibilityShield()
+            }
+        }
+
+        fun onMainActivityResumed() {
             val svc = instance ?: return
             svc.mainHandler.post {
                 if (!LockStateStore.isLocked(svc)) return@post
                 svc.startWatchdog()
-                svc.showAccessibilityShield()
-                svc.performGlobalAction(GLOBAL_ACTION_BACK)
-                svc.performGlobalAction(GLOBAL_ACTION_HOME)
-                svc.launchMainActivity()
+                if (LockStateStore.getMode(svc) == "full_phone") {
+                    svc.evaluateFullPhoneState()
+                }
             }
+        }
+
+        fun onFreeformDetected() {
+            val svc = instance ?: return
+            svc.mainHandler.post {
+                if (!LockStateStore.isLocked(svc) ||
+                    LockStateStore.getMode(svc) != "full_phone" ||
+                    !svc.isDeviceAwakeAndUnlocked()
+                ) {
+                    return@post
+                }
+                svc.startWatchdog()
+                svc.showAccessibilityShield()
+                val now = SystemClock.elapsedRealtime()
+                if (now - svc.lastActionElapsedMs >= ACTION_THROTTLE_MS) {
+                    svc.lastActionElapsedMs = now
+                    svc.lastRedirectElapsedMs = now
+                    svc.performGlobalAction(GLOBAL_ACTION_HOME)
+                    svc.mainHandler.removeCallbacks(svc.delayedLaunchRunnable)
+                    svc.mainHandler.postDelayed(svc.delayedLaunchRunnable, LAUNCH_AFTER_HOME_DELAY_MS)
+                }
+            }
+        }
+
+        fun enforceNow() {
+            onFreeformDetected()
         }
 
         private val LOCKIN_TAMPER_TERMS = listOf(
