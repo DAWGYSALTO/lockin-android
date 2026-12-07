@@ -34,18 +34,9 @@ class LockAccessibilityService : AccessibilityService() {
     private var lastRedirectElapsedMs = 0L
     private var lastActionElapsedMs = 0L
     private var lastReturnTapElapsedMs = 0L
+    private var shieldShownAtElapsedMs = 0L
     private var transientShieldUntilElapsedMs = 0L
     private var watchdogRunning = false
-
-    private val delayedLaunchRunnable = Runnable {
-        if (LockStateStore.isLocked(this@LockAccessibilityService) &&
-            LockStateStore.getMode(this@LockAccessibilityService) == "full_phone" &&
-            !LockForegroundService.isMainActivityResumed &&
-            isDeviceAwakeAndUnlocked()
-        ) {
-            launchMainActivity()
-        }
-    }
 
     private fun isDeviceAwakeAndUnlocked(): Boolean {
         val pm = getSystemService(POWER_SERVICE) as? PowerManager
@@ -117,7 +108,6 @@ class LockAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         stopWatchdog()
-        mainHandler.removeCallbacks(delayedLaunchRunnable)
         hideAccessibilityShield()
         isSafeCallPackageInForeground = false
         hasDisallowedAppWindow = false
@@ -129,7 +119,6 @@ class LockAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         stopWatchdog()
-        mainHandler.removeCallbacks(delayedLaunchRunnable)
         hideAccessibilityShield()
         isSafeCallPackageInForeground = false
         hasDisallowedAppWindow = false
@@ -199,12 +188,10 @@ class LockAccessibilityService : AccessibilityService() {
     private fun stopWatchdog() {
         watchdogRunning = false
         mainHandler.removeCallbacks(watchdogRunnable)
-        mainHandler.removeCallbacks(delayedLaunchRunnable)
     }
 
     private fun evaluateFullPhoneState(eventPackage: String? = null) {
         if (!isDeviceAwakeAndUnlocked()) {
-            mainHandler.removeCallbacks(delayedLaunchRunnable)
             return
         }
 
@@ -227,7 +214,6 @@ class LockAccessibilityService : AccessibilityService() {
             disallowedPkg == null
 
         if (inDialer || lockInIsSoleFullscreen) {
-            mainHandler.removeCallbacks(delayedLaunchRunnable)
             hideAccessibilityShield()
             return
         }
@@ -245,15 +231,14 @@ class LockAccessibilityService : AccessibilityService() {
             now - lastActionElapsedMs >= ACTION_THROTTLE_MS
         ) {
             lastActionElapsedMs = now
-            lastRedirectElapsedMs = now
             if (isSensitive) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
             }
             performGlobalAction(GLOBAL_ACTION_HOME)
-            mainHandler.removeCallbacks(delayedLaunchRunnable)
-            mainHandler.postDelayed(delayedLaunchRunnable, LAUNCH_AFTER_HOME_DELAY_MS)
         } else if (!LockForegroundService.isMainActivityResumed &&
-            now - lastRedirectElapsedMs >= REDIRECT_THROTTLE_MS
+            shieldShownAtElapsedMs > 0L &&
+            now - shieldShownAtElapsedMs >= SHIELD_AUTO_RETURN_DELAY_MS &&
+            now - lastRedirectElapsedMs >= SHIELD_AUTO_RETURN_DELAY_MS
         ) {
             lastRedirectElapsedMs = now
             launchMainActivity()
@@ -273,7 +258,7 @@ class LockAccessibilityService : AccessibilityService() {
             }
             performGlobalAction(GLOBAL_ACTION_HOME)
         }
-        if (now - lastRedirectElapsedMs >= REDIRECT_THROTTLE_MS) {
+        if (now - lastRedirectElapsedMs >= APPS_REDIRECT_THROTTLE_MS) {
             lastRedirectElapsedMs = now
             launchMainActivity()
         }
@@ -469,13 +454,14 @@ class LockAccessibilityService : AccessibilityService() {
         runCatching {
             wm.addView(root, params)
             shieldView = root
+            shieldShownAtElapsedMs = SystemClock.elapsedRealtime()
             isShieldShowing = true
         }
     }
 
     private fun hideAccessibilityShield() {
-        mainHandler.removeCallbacks(delayedLaunchRunnable)
         isShieldShowing = false
+        shieldShownAtElapsedMs = 0L
         val view = shieldView ?: return
         runCatching { windowManager?.removeViewImmediate(view) }
         shieldView = null
@@ -527,8 +513,8 @@ class LockAccessibilityService : AccessibilityService() {
     companion object {
         private const val WATCHDOG_INTERVAL_MS = 500L
         private const val ACTION_THROTTLE_MS = 1500L
-        private const val REDIRECT_THROTTLE_MS = 2500L
-        private const val LAUNCH_AFTER_HOME_DELAY_MS = 350L
+        private const val APPS_REDIRECT_THROTTLE_MS = 2500L
+        private const val SHIELD_AUTO_RETURN_DELAY_MS = 45_000L
 
         @Volatile
         var isSafeCallPackageInForeground: Boolean = false
@@ -607,10 +593,7 @@ class LockAccessibilityService : AccessibilityService() {
                 val now = SystemClock.elapsedRealtime()
                 if (now - svc.lastActionElapsedMs >= ACTION_THROTTLE_MS) {
                     svc.lastActionElapsedMs = now
-                    svc.lastRedirectElapsedMs = now
                     svc.performGlobalAction(GLOBAL_ACTION_HOME)
-                    svc.mainHandler.removeCallbacks(svc.delayedLaunchRunnable)
-                    svc.mainHandler.postDelayed(svc.delayedLaunchRunnable, LAUNCH_AFTER_HOME_DELAY_MS)
                 }
             }
         }
