@@ -103,7 +103,7 @@ class _AppPickerSheetState extends State<AppPickerSheet> {
             Text(
               isAllowedNotifs
                   ? 'Previewed as read-only cards while locked. Calls and alarms always come through.'
-                  : 'Selected apps are blocked until your timer ends.',
+                  : 'Pick specific apps to block, or leave none selected to lock all apps.',
               style: TextStyle(
                 fontSize: 12,
                 color: p.textSecondary,

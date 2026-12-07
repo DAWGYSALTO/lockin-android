@@ -1033,18 +1033,19 @@ void main() {
       await tester.pump();
 
       expect(find.text('LockIn'), findsOneWidget);
-      expect(find.text('Full Phone'), findsOneWidget);
-      expect(find.text('Selected Apps'), findsOneWidget);
+      expect(find.text('Full Phone'), findsNothing);
+      expect(find.text('Selected Apps'), findsNothing);
       expect(find.text('Allowed notifications'), findsOneWidget);
       expect(find.text('Calls & alarms only'), findsOneWidget);
       expect(find.text('Auto-lock schedule'), findsOneWidget);
       expect(find.text('Off'), findsOneWidget);
+      expect(find.text('Blocked apps'), findsOneWidget);
+      expect(find.text('All apps'), findsOneWidget);
       expect(find.text('Enable filter'), findsOneWidget);
       expect(find.text('Enable Phone Lock Permissions'), findsNothing);
       expect(find.text('Lock Phone · 1h'), findsOneWidget);
 
-      // Scroll down slightly so Auto-lock schedule is clear of the floating bottom dock
-      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -180));
+      await tester.ensureVisible(find.text('Auto-lock schedule'));
       await tester.pumpAndSettle();
 
       // Open SchedulesSheet from Home row
@@ -1078,15 +1079,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('1 active · 23:00'), findsOneWidget);
 
-      // Scroll back up to tap Selected Apps
-      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 180));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Selected Apps'));
-      await tester.pumpAndSettle();
-
+      expect(find.text('Full Phone'), findsNothing);
+      expect(find.text('Selected Apps'), findsNothing);
       expect(find.text('Blocked apps'), findsOneWidget);
-      expect(find.text('Enable Accessibility for Selected Apps'), findsOneWidget);
+      expect(find.text('Enable Accessibility Lock Shield'), findsOneWidget);
     });
 
     testWidgets('SchedulesSheet editor renders Starts and Ends pills, switches to Ends, and saves custom class schedule', (tester) async {
@@ -1453,10 +1449,7 @@ void main() {
       await tester.pumpWidget(LockInApp(controller: controller));
       await tester.pump();
 
-      await tester.tap(find.text('Selected Apps'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Enable Accessibility for Selected Apps'));
+      await tester.tap(find.text('Enable Accessibility Lock Shield'));
       await tester.pumpAndSettle();
 
       expect(find.text('About Android System Warnings'), findsOneWidget);
@@ -1468,14 +1461,14 @@ void main() {
       await tester.pumpWidget(LockInApp(controller: controller));
       await tester.pump();
 
-      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -180));
+      await tester.ensureVisible(find.text('Auto-lock schedule'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Auto-lock schedule'));
       await tester.pumpAndSettle();
 
       // Class preset indicates Emergency only and creates an emergencyOnly schedule
-      expect(find.text('Mon-Fri · Full Phone · Emergency only'), findsOneWidget);
+      expect(find.text('Mon-Fri · Emergency only'), findsOneWidget);
       await tester.tap(find.text('Class · 08:30 to 10:00 · 1h 30m'));
       await tester.pumpAndSettle();
 
@@ -1808,7 +1801,7 @@ void main() {
       await tester.pumpWidget(LockInApp(controller: controller));
       await tester.pump();
 
-      expect(find.text('Enable Lock Shield for Full Phone'), findsOneWidget);
+      expect(find.text('Enable Accessibility Lock Shield'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Lock Phone · 1h'));
       await tester.pumpAndSettle();

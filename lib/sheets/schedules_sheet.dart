@@ -85,7 +85,7 @@ class _SchedulesSheetState extends State<SchedulesSheet> {
   _TimeField _activeTimeField = _TimeField.start;
   int _pickerVersion = 0;
   Set<int> _days = {1, 2, 3, 4, 5, 6, 7};
-  String _mode = 'full_phone';
+  String _mode = 'apps';
   bool _emergencyOnly = false;
   bool _enabled = true;
   bool _saving = false;
@@ -134,7 +134,7 @@ class _SchedulesSheetState extends State<SchedulesSheet> {
         _endHour = 23;
         _endMinute = 0;
         _days = {1, 2, 3, 4, 5, 6, 7};
-        _mode = 'full_phone';
+        _mode = 'apps';
         _emergencyOnly = false;
         _enabled = true;
       }
@@ -220,7 +220,7 @@ class _SchedulesSheetState extends State<SchedulesSheet> {
       startMinute: minute,
       durationMinutes: durationMinutes,
       daysOfWeek: daysOfWeek,
-      mode: 'full_phone',
+      mode: 'apps',
       emergencyOnly: emergencyOnly,
     );
     if (!mounted) return;
@@ -399,7 +399,7 @@ class _SchedulesSheetState extends State<SchedulesSheet> {
               const SizedBox(height: 12),
               _TemplatePill(
                 title: 'Class · 08:30 to 10:00 · 1h 30m',
-                subtitle: 'Mon-Fri · Full Phone · Emergency only',
+                subtitle: 'Mon-Fri · Emergency only',
                 palette: p,
                 onTap: _saving
                     ? null
@@ -415,7 +415,7 @@ class _SchedulesSheetState extends State<SchedulesSheet> {
               const SizedBox(height: 8),
               _TemplatePill(
                 title: 'Sleep · 23:00 to 07:00 · 8h',
-                subtitle: 'Every day · Full Phone',
+                subtitle: 'Every day',
                 palette: p,
                 onTap: _saving
                     ? null
@@ -430,7 +430,7 @@ class _SchedulesSheetState extends State<SchedulesSheet> {
               const SizedBox(height: 8),
               _TemplatePill(
                 title: 'Deep Work · 09:00 to 11:00 · 2h',
-                subtitle: 'Mon-Fri · Full Phone',
+                subtitle: 'Mon-Fri',
                 palette: p,
                 onTap: _saving
                     ? null
@@ -721,15 +721,6 @@ class _SchedulesSheetState extends State<SchedulesSheet> {
           }),
         ),
         const SizedBox(height: 12),
-        GlassSegmentedControl<String>(
-          options: const [
-            GlassSegmentedOption(value: 'full_phone', label: 'Full Phone'),
-            GlassSegmentedOption(value: 'apps', label: 'Selected Apps'),
-          ],
-          value: _mode,
-          onChanged: (val) => setState(() => _mode = val),
-        ),
-        const SizedBox(height: 12),
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () {
@@ -936,7 +927,6 @@ class _ScheduleTile extends StatelessWidget {
     final endStr = formatScheduleTime(endH, endM);
     final durStr = formatDurationLabel(schedule.durationMinutes * 60);
     final daysStr = formatScheduleDays(schedule.daysOfWeek);
-    final modeStr = schedule.mode == 'apps' ? 'Selected Apps' : 'Full Phone';
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -1005,7 +995,7 @@ class _ScheduleTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    '$daysStr · $modeStr',
+                    daysStr,
                     style: TextStyle(fontSize: 12, color: p.textSecondary),
                   ),
                 ],

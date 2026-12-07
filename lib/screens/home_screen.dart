@@ -44,31 +44,11 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _onLockPressed() async {
     if (_starting) return;
     final ctrl = widget.controller;
-    final isFullPhone = ctrl.selectedMode == 'full_phone';
 
-    if (isFullPhone && !ctrl.permissions.isReadyForFullPhone) {
+    if (!ctrl.permissions.isReadyForApps) {
       await showGlassSheet(
         context: context,
         builder: (_) => PermissionsSheet(controller: ctrl),
-      );
-      return;
-    }
-
-    if (!isFullPhone && !ctrl.permissions.isReadyForApps) {
-      await showGlassSheet(
-        context: context,
-        builder: (_) => PermissionsSheet(controller: ctrl),
-      );
-      return;
-    }
-
-    if (!isFullPhone && ctrl.selectedPackages.isEmpty) {
-      await showGlassSheet(
-        context: context,
-        builder: (_) => AppPickerSheet(
-          controller: ctrl,
-          purpose: AppPickerPurpose.blockedApps,
-        ),
       );
       return;
     }
@@ -102,11 +82,8 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         }
 
-        final isFullPhone = ctrl.selectedMode == 'full_phone';
-        final needsFullPhonePerms =
-            isFullPhone && !ctrl.permissions.isReadyForFullPhone;
-        final needsAppsPerms = !isFullPhone && !ctrl.permissions.isReadyForApps;
-        final showPermsBanner = needsFullPhonePerms || needsAppsPerms;
+        final hasBlockedApps = ctrl.selectedPackages.isNotEmpty;
+        final showPermsBanner = !ctrl.permissions.isReadyForApps;
         final allowedCount = ctrl.allowedNotificationPackages.length;
         final difficultyLevel = ctrl.state.difficultyLevel;
 
@@ -130,17 +107,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
         final String ctaText;
         if (ctrl.pomodoroEnabled) {
-          ctaText = isFullPhone
-              ? 'Start Pomodoro · ${ctrl.pomodoroTotalRounds}×${ctrl.pomodoroFocusMinutes}m'
-              : ctrl.selectedPackages.isEmpty
-                  ? 'Choose Apps to Lock'
-                  : 'Start Pomodoro · ${ctrl.selectedPackages.length} App${ctrl.selectedPackages.length == 1 ? '' : 's'}';
+          ctaText = hasBlockedApps
+              ? 'Start Pomodoro · ${ctrl.selectedPackages.length} App${ctrl.selectedPackages.length == 1 ? '' : 's'}'
+              : 'Start Pomodoro · ${ctrl.pomodoroTotalRounds}×${ctrl.pomodoroFocusMinutes}m';
         } else {
-          ctaText = isFullPhone
-              ? 'Lock Phone · ${formatDurationLabel(ctrl.durationMinutes * 60)}'
-              : ctrl.selectedPackages.isEmpty
-                  ? 'Choose Apps to Lock'
-                  : 'Lock ${ctrl.selectedPackages.length} App${ctrl.selectedPackages.length == 1 ? '' : 's'} · ${formatDurationLabel(ctrl.durationMinutes * 60)}';
+          ctaText = hasBlockedApps
+              ? 'Lock ${ctrl.selectedPackages.length} App${ctrl.selectedPackages.length == 1 ? '' : 's'} · ${formatDurationLabel(ctrl.durationMinutes * 60)}'
+              : 'Lock Phone · ${formatDurationLabel(ctrl.durationMinutes * 60)}';
         }
 
         return SingleChildScrollView(
@@ -148,14 +121,6 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              GlassSegmentedControl<String>(
-                options: const [
-                  GlassSegmentedOption(value: 'full_phone', label: 'Full Phone'),
-                  GlassSegmentedOption(value: 'apps', label: 'Selected Apps'),
-                ],
-                value: ctrl.selectedMode,
-                onChanged: ctrl.setSelectedMode,
-              ),
               if (difficultyLevel > 0) ...[
                 const SizedBox(height: 12),
                 GlassSurface(
@@ -226,9 +191,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            isFullPhone
-                                ? 'Enable Lock Shield for Full Phone'
-                                : 'Enable Accessibility for Selected Apps',
+                            'Enable Accessibility Lock Shield',
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
@@ -505,58 +468,56 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-              if (!isFullPhone) ...[
-                const SizedBox(height: 10),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => showGlassSheet(
-                    context: context,
-                    builder: (_) => AppPickerSheet(
-                      controller: ctrl,
-                      purpose: AppPickerPurpose.blockedApps,
-                    ),
-                  ),
-                  child: GlassSurface(
-                    borderRadius: 20,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 15,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Blocked apps',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: p.textPrimary,
-                          ),
-                        ),
-                        Row(
-                          children: [
-                            Text(
-                              ctrl.selectedPackages.isEmpty
-                                  ? 'Select'
-                                  : '${ctrl.selectedPackages.length} selected',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: p.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Icon(
-                              CupertinoIcons.chevron_right,
-                              size: 15,
-                              color: p.textTertiary,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+              const SizedBox(height: 10),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => showGlassSheet(
+                  context: context,
+                  builder: (_) => AppPickerSheet(
+                    controller: ctrl,
+                    purpose: AppPickerPurpose.blockedApps,
                   ),
                 ),
-              ],
+                child: GlassSurface(
+                  borderRadius: 20,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 15,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Blocked apps',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: p.textPrimary,
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          Text(
+                            hasBlockedApps
+                                ? '${ctrl.selectedPackages.length} selected'
+                                : 'All apps',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: hasBlockedApps ? p.accent : p.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(
+                            CupertinoIcons.chevron_right,
+                            size: 15,
+                            color: p.textTertiary,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               const SizedBox(height: 18),
               GlassPillButton(
                 primary: true,
@@ -575,9 +536,9 @@ class _HomeScreenState extends State<HomeScreen> {
               Text(
                 ctrl.pomodoroEnabled
                     ? 'Alternates ${ctrl.pomodoroFocusMinutes}m locked focus with ${ctrl.pomodoroBreakMinutes}m unlocked breaks for ${ctrl.pomodoroTotalRounds} rounds.'
-                    : isFullPhone
-                        ? 'Uses Focus Shield to block apps and tampering until the timer finishes. Calls and alarms stay accessible.'
-                        : 'Only your selected apps are blocked until the timer ends.',
+                    : hasBlockedApps
+                        ? 'Only your selected apps are blocked until the timer ends.'
+                        : 'Blocks all apps with Focus Shield until the timer finishes. Calls and alarms stay accessible.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 12,

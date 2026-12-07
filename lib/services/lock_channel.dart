@@ -664,7 +664,7 @@ class LockController extends ChangeNotifier {
   bool _screenTimeLoading = false;
   bool _loading = true;
   bool _refreshing = false;
-  String _selectedMode = 'full_phone';
+  String _selectedMode = 'apps';
   int _durationMinutes = 60;
   bool _pomodoroEnabled = false;
   int _pomodoroFocusMinutes = 25;
@@ -682,7 +682,7 @@ class LockController extends ChangeNotifier {
   int get screenTimeDays => _screenTimeDays;
   bool get screenTimeLoading => _screenTimeLoading;
   bool get loading => _loading;
-  String get selectedMode => _selectedMode;
+  String get selectedMode => _selectedPackages.isNotEmpty ? 'apps' : 'full_phone';
   int get durationMinutes => _durationMinutes;
   bool get pomodoroEnabled => _pomodoroEnabled;
   int get pomodoroFocusMinutes => _pomodoroFocusMinutes;
@@ -923,8 +923,10 @@ class LockController extends ChangeNotifier {
         .toList();
 
     try {
+      final effectiveMode =
+          _selectedPackages.isNotEmpty ? 'apps' : 'full_phone';
       final res = await _channel.invokeMapMethod<dynamic, dynamic>('startLock', {
-        'mode': _selectedMode,
+        'mode': effectiveMode,
         'durationMinutes': _durationMinutes,
         'blockedPackages': _selectedPackages.toList(),
         'blockedNames': blockedNames,
