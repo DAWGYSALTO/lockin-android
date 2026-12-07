@@ -664,7 +664,6 @@ class LockController extends ChangeNotifier {
   bool _screenTimeLoading = false;
   bool _loading = true;
   bool _refreshing = false;
-  String _selectedMode = 'apps';
   int _durationMinutes = 60;
   bool _pomodoroEnabled = false;
   int _pomodoroFocusMinutes = 25;
@@ -722,7 +721,6 @@ class LockController extends ChangeNotifier {
   }
 
   void setSelectedMode(String mode) {
-    _selectedMode = mode == 'apps' ? 'apps' : 'full_phone';
     notifyListeners();
   }
 

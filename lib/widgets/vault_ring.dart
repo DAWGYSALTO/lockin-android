@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import '../theme/glass_theme.dart';
 
@@ -30,39 +31,131 @@ class VaultRing extends StatelessWidget {
       DateTime.fromMillisecondsSinceEpoch(serverNowMs),
     );
 
-    return SizedBox(
-      width: 276,
-      height: 276,
+    return Container(
+      width: 288,
+      height: 288,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: p.isDark ? const Color(0x7A040302) : const Color(0x38281A0D),
+            blurRadius: 36,
+            spreadRadius: 2,
+            offset: const Offset(0, 14),
+          ),
+        ],
+      ),
       child: Stack(
         alignment: Alignment.center,
         children: [
+          // Circular frosted focal plate isolates the countdown cleanly over the sharp photo
+          ClipOval(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+              child: Container(
+                width: 288,
+                height: 288,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    center: const Alignment(0, -0.15),
+                    radius: 0.92,
+                    colors: p.isDark
+                        ? const [
+                            Color(0xC714100C),
+                            Color(0xAD110D09),
+                            Color(0x9E0D0A07),
+                          ]
+                        : const [
+                            Color(0xE8FCF7F0),
+                            Color(0xD4F6EFE4),
+                            Color(0xC4EFE5D6),
+                          ],
+                  ),
+                  border: Border.all(
+                    color: p.isDark
+                        ? const Color(0x47FFF5E0)
+                        : const Color(0xCCFFFFFF),
+                    width: 0.65,
+                  ),
+                ),
+              ),
+            ),
+          ),
           CustomPaint(
             size: const Size(276, 276),
             painter: _VaultRingPainter(
               progress: progress,
               accent: p.accent,
-              track: p.glassBorderTop.withValues(alpha: p.isDark ? 0.16 : 0.45),
-              tickColor: p.textTertiary.withValues(alpha: p.isDark ? 0.35 : 0.4),
+              track: p.isDark
+                  ? const Color(0x2EFFF4E7)
+                  : const Color(0x242A1E12),
+              tickColor: p.isDark
+                  ? const Color(0x66E8DDC9)
+                  : const Color(0x595F5143),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 34),
+            padding: const EdgeInsets.symmetric(horizontal: 30),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  clockText,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: compact ? 36 : 52,
-                    fontWeight: FontWeight.w200,
-                    letterSpacing: -1.4,
-                    height: 1.05,
-                    color: p.textPrimary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                    color: p.accent.withValues(alpha: 0.16),
+                    border: Border.all(
+                      color: p.accent.withValues(alpha: 0.34),
+                      width: 0.65,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(CupertinoIcons.lock_fill, size: 11, color: p.accent),
+                      const SizedBox(width: 5),
+                      Text(
+                        modeLabel,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.2,
+                          color: p.accent,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    clockText,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: compact ? 40 : 58,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -1.4,
+                      height: 1.04,
+                      color: p.textPrimary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      shadows: p.isDark
+                          ? const [
+                              Shadow(
+                                color: Color(0x88000000),
+                                blurRadius: 14,
+                                offset: Offset(0, 3),
+                              ),
+                            ]
+                          : null,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
                 Text(
                   'Unlocks $unlockTime',
                   textAlign: TextAlign.center,
@@ -70,33 +163,6 @@ class VaultRing extends StatelessWidget {
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                     color: p.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(999),
-                    color: p.accent.withValues(alpha: 0.13),
-                    border: Border.all(
-                      color: p.accent.withValues(alpha: 0.28),
-                      width: 1,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(CupertinoIcons.lock_fill, size: 12, color: p.accent),
-                      const SizedBox(width: 6),
-                      Text(
-                        modeLabel,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: p.accent,
-                        ),
-                      ),
-                    ],
                   ),
                 ),
               ],
@@ -134,8 +200,11 @@ class _VaultRingPainter extends CustomPainter {
     for (var i = 0; i < 60; i++) {
       final angle = -math.pi / 2 + (i * 2 * math.pi / 60);
       final isMajor = i % 5 == 0;
-      tickPaint.strokeWidth = isMajor ? 1.4 : 0.9;
-      final r1 = outerR - (isMajor ? 7.0 : 4.0);
+      tickPaint.strokeWidth = isMajor ? 1.5 : 0.9;
+      tickPaint.color = isMajor
+          ? accent.withValues(alpha: 0.72)
+          : tickColor;
+      final r1 = outerR - (isMajor ? 7.5 : 4.0);
       final p1 = Offset(center.dx + math.cos(angle) * r1, center.dy + math.sin(angle) * r1);
       final p2 = Offset(center.dx + math.cos(angle) * outerR, center.dy + math.sin(angle) * outerR);
       canvas.drawLine(p1, p2, tickPaint);
@@ -143,7 +212,7 @@ class _VaultRingPainter extends CustomPainter {
 
     final trackPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
+      ..strokeWidth = 2.2
       ..color = track;
     canvas.drawCircle(center, ringR, trackPaint);
 
@@ -151,10 +220,10 @@ class _VaultRingPainter extends CustomPainter {
       final sweep = 2 * math.pi * progress;
       final glowPaint = Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 7.0
+        ..strokeWidth = 9.0
         ..strokeCap = StrokeCap.round
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7)
-        ..color = accent.withValues(alpha: 0.25);
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8)
+        ..color = accent.withValues(alpha: 0.34);
 
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: ringR),
@@ -166,7 +235,7 @@ class _VaultRingPainter extends CustomPainter {
 
       final arcPaint = Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.5
+        ..strokeWidth = 4.2
         ..strokeCap = StrokeCap.round
         ..color = accent;
 

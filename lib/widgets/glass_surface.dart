@@ -10,6 +10,8 @@ class GlassSurface extends StatelessWidget {
   final bool elevated;
   final bool locked;
   final Color? tintOverride;
+  final double? borderWidth;
+  final Color? borderColor;
 
   const GlassSurface({
     super.key,
@@ -19,6 +21,8 @@ class GlassSurface extends StatelessWidget {
     this.elevated = false,
     this.locked = false,
     this.tintOverride,
+    this.borderWidth,
+    this.borderColor,
   });
 
   @override
@@ -26,28 +30,90 @@ class GlassSurface extends StatelessWidget {
     final p = GlassPalette.of(context, locked: locked);
     final fill = tintOverride ?? (elevated ? p.glassElevated : p.glassFill);
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(borderRadius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(borderRadius),
-            color: fill,
-            border: Border.all(
-              color: p.glassBorderTop.withValues(alpha: p.isDark ? 0.16 : 0.85),
-              width: 1,
+    if (p.isDark) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(borderRadius),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x47050402),
+              blurRadius: 24,
+              offset: Offset(0, 8),
             ),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                fill.withValues(alpha: (fill.a + 0.04).clamp(0.0, 1.0)),
-                fill,
-              ],
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(borderRadius),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(borderRadius),
+                color: fill,
+                gradient: tintOverride == null
+                    ? LinearGradient(
+                        begin: const Alignment(-0.85, -0.95),
+                        end: const Alignment(0.85, 0.95),
+                        stops: const [0.09, 0.46, 0.86],
+                        colors: [
+                          Color.fromRGBO(255, 242, 219, elevated ? 0.14 : 0.10),
+                          const Color.fromRGBO(219, 207, 186, 0.03),
+                          const Color.fromRGBO(255, 237, 209, 0.07),
+                        ],
+                      )
+                    : null,
+                border: Border.all(
+                  color: borderColor ?? const Color(0x52FFF5E0),
+                  width: borderWidth ?? 0.65,
+                ),
+              ),
+              child: padding != null
+                  ? Padding(padding: padding!, child: child)
+                  : child,
             ),
           ),
-          child: padding != null ? Padding(padding: padding!, child: child) : child,
+        ),
+      );
+    }
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(borderRadius),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1A2E2012),
+            blurRadius: 22,
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(borderRadius),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(borderRadius),
+              color: fill,
+              gradient: tintOverride == null
+                  ? LinearGradient(
+                      begin: const Alignment(-0.85, -0.95),
+                      end: const Alignment(0.85, 0.95),
+                      stops: const [0.09, 0.46, 0.86],
+                      colors: [
+                        Color.fromRGBO(255, 255, 255, elevated ? 0.62 : 0.48),
+                        const Color.fromRGBO(255, 248, 238, 0.16),
+                        const Color.fromRGBO(255, 252, 245, 0.34),
+                      ],
+                    )
+                  : null,
+              border: Border.all(
+                color: borderColor ?? const Color(0xB8FFFFFF),
+                width: borderWidth ?? 0.65,
+              ),
+            ),
+            child: padding != null ? Padding(padding: padding!, child: child) : child,
+          ),
         ),
       ),
     );
@@ -91,7 +157,9 @@ class _GlassPillButtonState extends State<GlassPillButton> {
     if (widget.primary) {
       bg = widget.danger ? p.danger : p.ctaFill;
       fg = widget.danger ? Colors.white : p.ctaInk;
-      border = Colors.transparent;
+      border = widget.danger
+          ? Colors.transparent
+          : (p.isDark ? const Color(0xA6FFEBC7) : const Color(0xB8FFF3DB));
     } else if (widget.danger) {
       bg = p.danger.withValues(alpha: 0.14);
       fg = p.danger;
@@ -99,8 +167,10 @@ class _GlassPillButtonState extends State<GlassPillButton> {
     } else {
       bg = p.glassElevated;
       fg = p.textPrimary;
-      border = p.glassBorderTop.withValues(alpha: p.isDark ? 0.18 : 0.9);
+      border = p.glassBorderTop.withValues(alpha: p.isDark ? 0.35 : 0.85);
     }
+
+    final useWarmGradient = widget.primary && !widget.danger;
 
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 160),
@@ -120,31 +190,66 @@ class _GlassPillButtonState extends State<GlassPillButton> {
                   HapticFeedback.lightImpact();
                   widget.onTap?.call();
                 },
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: BackdropFilter(
-              filter: widget.primary
-                  ? ImageFilter.blur(sigmaX: 0, sigmaY: 0)
-                  : ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-              child: Container(
-                constraints: BoxConstraints(minHeight: widget.minHeight),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                decoration: BoxDecoration(
-                  color: bg,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: border, width: 1),
-                ),
-                alignment: Alignment.center,
-                child: DefaultTextStyle.merge(
-                  style: TextStyle(
-                    color: fg,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.2,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(26),
+              boxShadow: useWarmGradient
+                  ? [
+                      BoxShadow(
+                        color: p.isDark
+                            ? const Color(0x401A0D03)
+                            : const Color(0x3360380C),
+                        blurRadius: 14,
+                        offset: const Offset(0, 4),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(26),
+              child: BackdropFilter(
+                filter: widget.primary
+                    ? ImageFilter.blur(sigmaX: 0, sigmaY: 0)
+                    : ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: Container(
+                  constraints: BoxConstraints(minHeight: widget.minHeight),
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: useWarmGradient ? null : bg,
+                    gradient: useWarmGradient
+                        ? LinearGradient(
+                            begin: const Alignment(-0.75, -0.9),
+                            end: const Alignment(0.75, 0.9),
+                            stops: const [0.09, 0.86],
+                            colors: p.isDark
+                                ? const [
+                                    Color(0xFFFFD9A3),
+                                    Color(0xFFEBAD63),
+                                  ]
+                                : const [
+                                    Color(0xFFFFD699),
+                                    Color(0xFFE39E4B),
+                                  ],
+                          )
+                        : null,
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(
+                      color: border,
+                      width: widget.primary ? 0.75 : 0.65,
+                    ),
                   ),
-                  child: IconTheme.merge(
-                    data: IconThemeData(color: fg, size: 18),
-                    child: widget.child,
+                  alignment: Alignment.center,
+                  child: DefaultTextStyle.merge(
+                    style: TextStyle(
+                      color: fg,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.1,
+                    ),
+                    child: IconTheme.merge(
+                      data: IconThemeData(color: fg, size: 18),
+                      child: widget.child,
+                    ),
                   ),
                 ),
               ),
@@ -179,13 +284,13 @@ Future<T?> showGlassSheet<T>({
               ),
               decoration: BoxDecoration(
                 color: p.isDark
-                    ? const Color(0xD912151C)
-                    : const Color(0xEBFFFFFF),
+                    ? const Color(0xEB17120E)
+                    : const Color(0xF0FAF4EC),
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
                 border: Border(
                   top: BorderSide(
-                    color: p.glassBorderTop.withValues(alpha: p.isDark ? 0.22 : 1.0),
-                    width: 1,
+                    color: p.glassBorderTop.withValues(alpha: p.isDark ? 0.32 : 0.9),
+                    width: 0.75,
                   ),
                 ),
               ),

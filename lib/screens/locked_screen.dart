@@ -244,7 +244,16 @@ class LockedScreen extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
-                    color: p.textTertiary,
+                    color: p.textSecondary,
+                    shadows: p.isDark
+                        ? const [
+                            Shadow(
+                              color: Color(0xAA000000),
+                              blurRadius: 8,
+                              offset: Offset(0, 1),
+                            ),
+                          ]
+                        : null,
                   ),
                 ),
               ),

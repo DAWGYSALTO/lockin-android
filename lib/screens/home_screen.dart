@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../services/lock_channel.dart';
@@ -18,14 +19,27 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _pickerVersion = 0;
   bool _starting = false;
   bool _breakActionSubmitting = false;
 
   void _applyPreset(int minutes) {
     HapticFeedback.selectionClick();
     widget.controller.setDurationMinutes(minutes);
-    setState(() => _pickerVersion++);
+  }
+
+  (String, String) _formatDialDuration(int totalMinutes) {
+    final m = totalMinutes.clamp(1, 7 * 24 * 60);
+    if (m >= 1440) {
+      final days = m ~/ 1440;
+      final hrs = (m % 1440) ~/ 60;
+      return ('${days}d ${hrs.toString().padLeft(2, '0')}h', 'days : hr');
+    }
+    final hrs = m ~/ 60;
+    final mins = m % 60;
+    return (
+      '${hrs.toString().padLeft(2, '0')}:${mins.toString().padLeft(2, '0')}',
+      'hr : min',
+    );
   }
 
   Future<void> _onBreakAction(Future<ActionResult> Function() action) async {
@@ -116,54 +130,25 @@ class _HomeScreenState extends State<HomeScreen> {
               : 'Lock Phone · ${formatDurationLabel(ctrl.durationMinutes * 60)}';
         }
 
+        final (dialDisplay, dialUnit) =
+            _formatDialDuration(ctrl.durationMinutes);
+        final hasActiveSchedule = ctrl.state.schedules.any((s) => s.enabled);
+
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 112),
+          padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (difficultyLevel > 0) ...[
-                const SizedBox(height: 12),
-                GlassSurface(
-                  borderRadius: 18,
-                  tintOverride: p.accent.withValues(alpha: 0.12),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 11,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        CupertinoIcons.shield_lefthalf_fill,
-                        size: 16,
-                        color: p.accent,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Lock Hardened · Lv. $difficultyLevel',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: p.accent,
-                              ),
-                            ),
-                            Text(
-                              'Completing a lock reduces difficulty.',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: p.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+              Text(
+                'Your focus',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w600,
+                  height: 30 / 24,
+                  letterSpacing: -0.3,
+                  color: p.textPrimary,
                 ),
-              ],
+              ),
               if (showPermsBanner) ...[
                 const SizedBox(height: 10),
                 GestureDetector(
@@ -173,9 +158,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     builder: (_) => PermissionsSheet(controller: ctrl),
                   ),
                   child: GlassSurface(
-                    borderRadius: 18,
+                    borderRadius: 20,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
+                      horizontal: 14,
                       vertical: 11,
                     ),
                     child: Row(
@@ -199,20 +184,24 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                         ),
-                        Icon(
-                          CupertinoIcons.chevron_right,
-                          size: 15,
-                          color: p.accent,
+                        SvgPicture.asset(
+                          'assets/icons/chevron_right.svg',
+                          width: 14,
+                          height: 14,
+                          colorFilter: ColorFilter.mode(
+                            p.accent,
+                            BlendMode.srcIn,
+                          ),
                         ),
                       ],
                     ),
                   ),
                 ),
               ],
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               GlassSurface(
-                borderRadius: 30,
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                borderRadius: 28,
+                padding: const EdgeInsets.all(11),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -220,7 +209,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       pomodoroEnabled: ctrl.pomodoroEnabled,
                       onChanged: ctrl.setPomodoroEnabled,
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 6),
                     if (ctrl.pomodoroEnabled)
                       _PomodoroConfigCardContent(
                         controller: ctrl,
@@ -230,185 +219,207 @@ class _HomeScreenState extends State<HomeScreen> {
                     else
                       Column(
                         children: [
-                          SizedBox(
-                            height: 146,
-                            child: CupertinoTheme(
-                              data: CupertinoThemeData(
-                                brightness: p.isDark
-                                    ? Brightness.dark
-                                    : Brightness.light,
-                                textTheme: CupertinoTextThemeData(
-                                  pickerTextStyle: TextStyle(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w400,
-                                    color: p.textPrimary,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              showGlassSheet(
+                                context: context,
+                                builder: (_) =>
+                                    _TimerDurationPickerSheet(controller: ctrl),
+                              );
+                            },
+                            child: SizedBox(
+                              height: 196,
+                              width: double.infinity,
+                              child: Center(
+                                child: SizedBox(
+                                  width: 192,
+                                  height: 192,
+                                  child: Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      SvgPicture.asset(
+                                        'assets/icons/sixty_minute_markers.svg',
+                                        width: 192,
+                                        height: 192,
+                                        colorFilter: p.isDark
+                                            ? null
+                                            : const ColorFilter.mode(
+                                                Color(0xFF9C6321),
+                                                BlendMode.srcIn,
+                                              ),
+                                      ),
+                                      Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          SvgPicture.asset(
+                                            'assets/icons/focus_keyhole.svg',
+                                            width: 12.95,
+                                            height: 23,
+                                            colorFilter: p.isDark
+                                                ? null
+                                                : ColorFilter.mode(
+                                                    p.accent,
+                                                    BlendMode.srcIn,
+                                                  ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            dialDisplay,
+                                            style: TextStyle(
+                                              fontSize: 44,
+                                              fontWeight: FontWeight.w500,
+                                              height: 1.15,
+                                              letterSpacing: -0.5,
+                                              color: p.textPrimary,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            dialUnit,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w400,
+                                              color: p.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ],
                                   ),
                                 ),
                               ),
-                              child: CupertinoTimerPicker(
-                                key: ValueKey(_pickerVersion),
-                                mode: CupertinoTimerPickerMode.hm,
-                                minuteInterval: 1,
-                                initialTimerDuration: Duration(
-                                  minutes: ctrl.durationMinutes,
-                                ),
-                                onTimerDurationChanged: (dur) {
-                                  final mins =
-                                      dur.inMinutes.clamp(1, 7 * 24 * 60);
-                                  if (mins != ctrl.durationMinutes) {
-                                    ctrl.setDurationMinutes(mins);
-                                  }
-                                },
-                              ),
                             ),
                           ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            alignment: WrapAlignment.center,
-                            children: presets.map((item) {
-                              final (label, mins) = item;
+                          const SizedBox(height: 6),
+                          Row(
+                            children: List.generate(presets.length, (idx) {
+                              final (label, mins) = presets[idx];
                               final active = ctrl.durationMinutes == mins;
-                              return GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => _applyPreset(mins),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 160),
-                                  constraints: const BoxConstraints(minHeight: 44),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 10,
+                              return Expanded(
+                                child: Padding(
+                                  padding: EdgeInsets.only(
+                                    right: idx == presets.length - 1 ? 0 : 6,
                                   ),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(999),
-                                    color: active
-                                        ? p.textPrimary.withValues(alpha: 0.16)
-                                        : p.glassFill,
-                                    border: Border.all(
-                                      color: active
-                                          ? p.textPrimary.withValues(alpha: 0.36)
-                                          : p.glassBorderTop.withValues(
-                                              alpha: p.isDark ? 0.10 : 0.65,
-                                            ),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    label,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: active
-                                          ? FontWeight.w600
-                                          : FontWeight.w500,
-                                      color: active
-                                          ? p.textPrimary
-                                          : p.textSecondary,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => _applyPreset(mins),
+                                    child: AnimatedContainer(
+                                      duration:
+                                          const Duration(milliseconds: 160),
+                                      height: 32,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(16),
+                                        color: active
+                                            ? (p.isDark
+                                                ? const Color(0x38F0BD75)
+                                                : const Color(0x2BB56E18))
+                                            : (p.isDark
+                                                ? const Color(0x0DFFF4E7)
+                                                : const Color(0x102A1E12)),
+                                        border: active
+                                            ? Border.all(
+                                                color: p.isDark
+                                                    ? const Color(0x57F0BD75)
+                                                    : const Color(0x57B56E18),
+                                                width: 1,
+                                              )
+                                            : null,
+                                      ),
+                                      child: Text(
+                                        label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          height: 1.25,
+                                          fontWeight: active
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          color: active
+                                              ? p.textPrimary
+                                              : p.textSecondary,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
                               );
-                            }).toList(),
+                            }),
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 8),
                           Text(
                             'Unlocks ${formatUnlockTarget(unlockTarget, now)}',
+                            textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w400,
+                              height: 1.25,
                               color: p.textSecondary,
                             ),
                           ),
                         ],
                       ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              GlassSurface(
-                borderRadius: 20,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => showGlassSheet(
-                          context: context,
-                          builder: (_) => AppPickerSheet(
-                            controller: ctrl,
-                            purpose: AppPickerPurpose.allowedNotifications,
+                    if (difficultyLevel > 0) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.only(top: 8, bottom: 2),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            top: BorderSide(
+                              color: p.isDark
+                                  ? const Color(0x1FFFE5C4)
+                                  : p.glassBorderBottom,
+                              width: 1,
+                            ),
                           ),
                         ),
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 44),
-                          alignment: Alignment.centerLeft,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Column(
+                        child: Row(
+                          children: [
+                            SvgPicture.asset(
+                              'assets/icons/shield_hardened.svg',
+                              width: 22,
+                              height: 22,
+                              colorFilter: p.isDark
+                                  ? null
+                                  : ColorFilter.mode(
+                                      p.accent,
+                                      BlendMode.srcIn,
+                                    ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Text(
-                                    'Allowed notifications',
+                                    'Lock hardened · Lv. $difficultyLevel',
                                     style: TextStyle(
-                                      fontSize: 14,
+                                      fontSize: 13,
                                       fontWeight: FontWeight.w600,
-                                      color: p.textPrimary,
+                                      height: 1.25,
+                                      color: p.accent,
                                     ),
                                   ),
+                                  const SizedBox(height: 1),
                                   Text(
-                                    allowedCount == 0
-                                        ? 'Calls & alarms only'
-                                        : '$allowedCount app${allowedCount == 1 ? '' : 's'}',
+                                    'Complete a lock to reduce difficulty',
                                     style: TextStyle(
-                                      fontSize: 12,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w400,
+                                      height: 1.25,
                                       color: p.textSecondary,
                                     ),
                                   ),
                                 ],
                               ),
-                              if (ctrl.permissions.notificationAccess)
-                                Icon(
-                                  CupertinoIcons.chevron_right,
-                                  size: 15,
-                                  color: p.textTertiary,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (!ctrl.permissions.notificationAccess) ...[
-                      const SizedBox(width: 10),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: ctrl.openNotificationAccessSettings,
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 44),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(999),
-                            color: p.accent.withValues(alpha: 0.14),
-                            border: Border.all(
-                              color: p.accent.withValues(alpha: 0.3),
                             ),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            'Enable filter',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: p.accent,
-                            ),
-                          ),
+                          ],
                         ),
                       ),
                     ],
@@ -416,138 +427,360 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => showGlassSheet(
-                  context: context,
-                  builder: (_) => SchedulesSheet(controller: ctrl),
-                ),
-                child: GlassSurface(
-                  borderRadius: 20,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 15,
-                  ),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 24),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Auto-lock schedule',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: p.textPrimary,
-                          ),
+              GlassSurface(
+                borderRadius: 28,
+                child: Column(
+                  children: [
+                    _SessionSettingRow(
+                      iconAsset: 'assets/icons/bell.svg',
+                      label: 'Notifications',
+                      summary: allowedCount == 0
+                          ? 'Calls & alarms'
+                          : '$allowedCount app${allowedCount == 1 ? '' : 's'}',
+                      summaryAccent: false,
+                      trailingActionLabel: !ctrl.permissions.notificationAccess
+                          ? 'Enable filter'
+                          : null,
+                      onTrailingActionTap: !ctrl.permissions.notificationAccess
+                          ? ctrl.openNotificationAccessSettings
+                          : null,
+                      showTopDivider: false,
+                      onTap: () => showGlassSheet(
+                        context: context,
+                        builder: (_) => AppPickerSheet(
+                          controller: ctrl,
+                          purpose: AppPickerPurpose.allowedNotifications,
                         ),
-                        Row(
-                          children: [
-                            Text(
-                              summarizeSchedulesStatus(ctrl.state.schedules),
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: ctrl.state.schedules.any((s) => s.enabled)
-                                    ? p.accent
-                                    : p.textSecondary,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Icon(
-                              CupertinoIcons.chevron_right,
-                              size: 15,
-                              color: p.textTertiary,
-                            ),
-                          ],
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
+                    _SessionSettingRow(
+                      iconAsset: 'assets/icons/calendar.svg',
+                      label: 'Auto-lock',
+                      summary: summarizeSchedulesStatus(ctrl.state.schedules),
+                      summaryAccent: hasActiveSchedule,
+                      showTopDivider: true,
+                      onTap: () => showGlassSheet(
+                        context: context,
+                        builder: (_) => SchedulesSheet(controller: ctrl),
+                      ),
+                    ),
+                    _SessionSettingRow(
+                      iconAsset: 'assets/icons/apps_grid.svg',
+                      label: 'Blocked apps',
+                      summary: hasBlockedApps
+                          ? '${ctrl.selectedPackages.length} selected'
+                          : 'All apps',
+                      summaryAccent: hasBlockedApps,
+                      showTopDivider: true,
+                      onTap: () => showGlassSheet(
+                        context: context,
+                        builder: (_) => AppPickerSheet(
+                          controller: ctrl,
+                          purpose: AppPickerPurpose.blockedApps,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 10),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => showGlassSheet(
-                  context: context,
-                  builder: (_) => AppPickerSheet(
-                    controller: ctrl,
-                    purpose: AppPickerPurpose.blockedApps,
-                  ),
-                ),
-                child: GlassSurface(
-                  borderRadius: 20,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 15,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Blocked apps',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: p.textPrimary,
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          Text(
-                            hasBlockedApps
-                                ? '${ctrl.selectedPackages.length} selected'
-                                : 'All apps',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: hasBlockedApps ? p.accent : p.textSecondary,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Icon(
-                            CupertinoIcons.chevron_right,
-                            size: 15,
-                            color: p.textTertiary,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
               GlassPillButton(
                 primary: true,
-                minHeight: 56,
+                minHeight: 50,
                 onTap: _starting ? null : _onLockPressed,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(CupertinoIcons.lock_fill, size: 17),
+                    SvgPicture.asset(
+                      'assets/icons/lock_dark.svg',
+                      width: 20,
+                      height: 20,
+                      colorFilter: ColorFilter.mode(
+                        p.ctaInk,
+                        BlendMode.srcIn,
+                      ),
+                    ),
                     const SizedBox(width: 8),
                     Text(_starting ? 'Locking...' : ctaText),
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
-              Text(
-                ctrl.pomodoroEnabled
-                    ? 'Alternates ${ctrl.pomodoroFocusMinutes}m locked focus with ${ctrl.pomodoroBreakMinutes}m unlocked breaks for ${ctrl.pomodoroTotalRounds} rounds.'
-                    : hasBlockedApps
-                        ? 'Only your selected apps are blocked until the timer ends.'
-                        : 'Blocks all apps with Focus Shield until the timer finishes. Calls and alarms stay accessible.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  height: 1.45,
-                  color: p.textTertiary,
-                ),
-              ),
             ],
           ),
+        );
+      },
+    );
+  }
+}
+
+class _SessionSettingRow extends StatelessWidget {
+  final String iconAsset;
+  final String label;
+  final String summary;
+  final bool summaryAccent;
+  final bool showTopDivider;
+  final VoidCallback onTap;
+  final String? trailingActionLabel;
+  final VoidCallback? onTrailingActionTap;
+
+  const _SessionSettingRow({
+    required this.iconAsset,
+    required this.label,
+    required this.summary,
+    required this.summaryAccent,
+    required this.showTopDivider,
+    required this.onTap,
+    this.trailingActionLabel,
+    this.onTrailingActionTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = GlassPalette.of(context);
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.only(left: 14, right: 12),
+      decoration: showTopDivider
+          ? BoxDecoration(
+              border: Border(
+                top: BorderSide(
+                  color: p.isDark
+                      ? const Color(0x17FFE5C4)
+                      : p.glassBorderBottom,
+                  width: 1,
+                ),
+              ),
+            )
+          : null,
+      child: Row(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: Row(
+                children: [
+                  SvgPicture.asset(
+                    iconAsset,
+                    width: 19,
+                    height: 19,
+                    colorFilter: ColorFilter.mode(
+                      p.textSecondary,
+                      BlendMode.srcIn,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        height: 1.25,
+                        color: p.textPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    summary,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w400,
+                      height: 1.25,
+                      color: summaryAccent ? p.accent : p.textSecondary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SvgPicture.asset(
+                    'assets/icons/chevron_right.svg',
+                    width: 14,
+                    height: 14,
+                    colorFilter: ColorFilter.mode(
+                      p.textSecondary,
+                      BlendMode.srcIn,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (trailingActionLabel != null && onTrailingActionTap != null) ...[
+            const SizedBox(width: 8),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTrailingActionTap,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  color: p.accent.withValues(alpha: 0.16),
+                  border: Border.all(
+                    color: p.accent.withValues(alpha: 0.34),
+                    width: 1,
+                  ),
+                ),
+                child: Text(
+                  trailingActionLabel!,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: p.accent,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _TimerDurationPickerSheet extends StatefulWidget {
+  final LockController controller;
+
+  const _TimerDurationPickerSheet({required this.controller});
+
+  @override
+  State<_TimerDurationPickerSheet> createState() =>
+      _TimerDurationPickerSheetState();
+}
+
+class _TimerDurationPickerSheetState extends State<_TimerDurationPickerSheet> {
+  int _pickerVersion = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = GlassPalette.of(context);
+    final now = DateTime.now();
+    final presets = <(String, int)>[
+      ('15m', 15),
+      ('30m', 30),
+      ('1h', 60),
+      ('2h', 120),
+      ('Midnight', minutesUntilMidnight(now)),
+    ];
+
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final mins = widget.controller.durationMinutes;
+        final clampedPickerMins = mins.clamp(1, 23 * 60 + 59);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Focus Duration',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.4,
+                color: p.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Scroll to set your exact focus lock duration.',
+              style: TextStyle(fontSize: 13, color: p.textSecondary),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 170,
+              child: CupertinoTheme(
+                data: CupertinoThemeData(
+                  brightness: p.isDark ? Brightness.dark : Brightness.light,
+                  textTheme: CupertinoTextThemeData(
+                    pickerTextStyle: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w400,
+                      color: p.textPrimary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                child: CupertinoTimerPicker(
+                  key: ValueKey(_pickerVersion),
+                  mode: CupertinoTimerPickerMode.hm,
+                  minuteInterval: 1,
+                  initialTimerDuration: Duration(minutes: clampedPickerMins),
+                  onTimerDurationChanged: (dur) {
+                    final next = dur.inMinutes.clamp(1, 7 * 24 * 60);
+                    if (next != widget.controller.durationMinutes) {
+                      widget.controller.setDurationMinutes(next);
+                    }
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: presets.map((item) {
+                final (label, val) = item;
+                final active = mins == val;
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    widget.controller.setDurationMinutes(val);
+                    setState(() => _pickerVersion++);
+                  },
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 40),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(999),
+                      color: active
+                          ? p.accent.withValues(alpha: 0.22)
+                          : p.glassFill,
+                      border: Border.all(
+                        color: active
+                            ? p.accent.withValues(alpha: 0.45)
+                            : p.glassBorderTop
+                                .withValues(alpha: p.isDark ? 0.18 : 0.7),
+                      ),
+                    ),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                        color: active ? p.textPrimary : p.textSecondary,
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Unlocks ${formatUnlockTarget(DateTime.now().add(Duration(minutes: mins)), DateTime.now())}',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: p.accent,
+              ),
+            ),
+            const SizedBox(height: 16),
+            GlassPillButton(
+              primary: true,
+              onTap: () => Navigator.of(context).pop(),
+              child: const Text('Done'),
+            ),
+          ],
         );
       },
     );
@@ -567,54 +800,83 @@ class _TimerModeToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = GlassPalette.of(context);
     const items = [(false, 'Timer'), (true, 'Pomodoro')];
+    final activeIdx = pomodoroEnabled ? 1 : 0;
 
     return Container(
-      height: 38,
-      padding: const EdgeInsets.all(3),
+      height: 36,
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        color: p.glassFill,
+        borderRadius: BorderRadius.circular(22),
+        color: p.isDark ? const Color(0x7A0F0E0D) : const Color(0x142A1E12),
         border: Border.all(
-          color: p.glassBorderTop.withValues(alpha: p.isDark ? 0.12 : 0.55),
+          color: p.isDark ? const Color(0x1FFFE5C4) : const Color(0x1F2A1E12),
+          width: 1,
         ),
       ),
-      child: Row(
-        children: items.map((entry) {
-          final (value, label) = entry;
-          final selected = value == pomodoroEnabled;
-          return Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                if (!selected) {
-                  HapticFeedback.selectionClick();
-                  onChanged(value);
-                }
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final itemWidth = (constraints.maxWidth - 4) / 2;
+          return Stack(
+            children: [
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(999),
-                  color: selected
-                      ? (p.isDark
-                          ? Colors.white.withValues(alpha: 0.14)
-                          : Colors.white)
-                      : Colors.transparent,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    color: selected ? p.textPrimary : p.textSecondary,
+                left: activeIdx == 0 ? 0 : itemWidth + 4,
+                top: 0,
+                bottom: 0,
+                width: itemWidth,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    color: p.isDark
+                        ? const Color(0x38F0BD75)
+                        : const Color(0xE6FFFDF9),
+                    border: Border.all(
+                      color: p.isDark
+                          ? const Color(0x57F0BD75)
+                          : const Color(0x47B56E18),
+                      width: 1,
+                    ),
                   ),
                 ),
               ),
-            ),
+              Row(
+                children: [
+                  for (var i = 0; i < items.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 4),
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          final (value, _) = items[i];
+                          if (value != pomodoroEnabled) {
+                            HapticFeedback.selectionClick();
+                            onChanged(value);
+                          }
+                        },
+                        child: Center(
+                          child: Text(
+                            items[i].$2,
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.25,
+                              fontWeight: i == activeIdx
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              color: i == activeIdx
+                                  ? p.textPrimary
+                                  : p.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
           );
-        }).toList(),
+        },
       ),
     );
   }

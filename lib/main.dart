@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'screens/activity_screen.dart';
@@ -104,12 +104,14 @@ class _LockInAppState extends State<LockInApp> with WidgetsBindingObserver {
           theme: ThemeData(
             brightness: Brightness.light,
             useMaterial3: true,
-            scaffoldBackgroundColor: const Color(0xFFF2F4F8),
+            fontFamily: 'Inter',
+            scaffoldBackgroundColor: const Color(0xFFF3ECE2),
           ),
           darkTheme: ThemeData(
             brightness: Brightness.dark,
             useMaterial3: true,
-            scaffoldBackgroundColor: const Color(0xFF050609),
+            fontFamily: 'Inter',
+            scaffoldBackgroundColor: const Color(0xFF0D0A08),
           ),
           home: _RootShell(
             controller: _controller,
@@ -157,132 +159,145 @@ class _RootShell extends StatelessWidget {
           locked: locked,
           child: SafeArea(
             bottom: false,
-            child: Stack(
+            child: Column(
               children: [
-                Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                locked
-                                    ? CupertinoIcons.lock_fill
-                                    : CupertinoIcons.lock_open,
-                                size: 19,
-                                color: locked ? p.accent : p.textPrimary,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+                  child: SizedBox(
+                    height: 44,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            SvgPicture.asset(
+                              'assets/icons/clock_keyhole_logo.svg',
+                              width: 30,
+                              height: 30,
+                              colorFilter: p.isDark
+                                  ? null
+                                  : ColorFilter.mode(
+                                      p.accent,
+                                      BlendMode.srcIn,
+                                    ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'lock in',
+                              style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w600,
+                                height: 1.25,
+                                letterSpacing: -0.2,
+                                color: p.textPrimary,
                               ),
-                              const SizedBox(width: 8),
-                              Text(
-                                'LockIn',
-                                style: TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: -0.4,
-                                  color: p.textPrimary,
+                            ),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: locked ? null : () => onTabChanged(2),
+                              child: GlassSurface(
+                                locked: locked,
+                                borderRadius: 20,
+                                child: Container(
+                                  height: 40,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 74,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.center,
+                                    children: [
+                                      SvgPicture.asset(
+                                        'assets/icons/shield_seal.svg',
+                                        width: 16,
+                                        height: 16,
+                                        colorFilter: ColorFilter.mode(
+                                          emergency.remaining > 0
+                                              ? p.accent
+                                              : p.danger,
+                                          BlendMode.srcIn,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        '${emergency.remaining}',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          height: 1.25,
+                                          color: emergency.remaining > 0
+                                              ? p.accent
+                                              : p.danger,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ],
-                          ),
-                          Row(
-                            children: [
+                            ),
+                            if (!locked) ...[
+                              const SizedBox(width: 8),
                               GestureDetector(
                                 behavior: HitTestBehavior.opaque,
-                                onTap: locked ? null : () => onTabChanged(2),
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(minHeight: 44),
-                                  child: GlassSurface(
-                                    locked: locked,
-                                    borderRadius: 999,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 10,
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Container(
-                                          width: 6,
-                                          height: 6,
-                                          decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            color: emergency.remaining > 0
-                                                ? p.accent
-                                                : p.danger,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 7),
-                                        Text(
-                                          '${emergency.remaining}/${emergency.limit}',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: p.textSecondary,
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                                onTap: () => showGlassSheet(
+                                  context: context,
+                                  builder: (_) =>
+                                      SettingsSheet(controller: controller),
                                 ),
-                              ),
-                              if (!locked) ...[
-                                const SizedBox(width: 8),
-                                GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () => showGlassSheet(
-                                    context: context,
-                                    builder: (_) =>
-                                        SettingsSheet(controller: controller),
-                                  ),
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      minWidth: 44,
-                                      minHeight: 44,
-                                    ),
-                                    child: GlassSurface(
-                                      borderRadius: 999,
-                                      padding: const EdgeInsets.all(12),
-                                      child: Icon(
-                                        CupertinoIcons.slider_horizontal_3,
-                                        size: 18,
-                                        color: p.textPrimary,
+                                child: GlassSurface(
+                                  borderRadius: 20,
+                                  child: SizedBox(
+                                    width: 40,
+                                    height: 40,
+                                    child: Center(
+                                      child: SvgPicture.asset(
+                                        'assets/icons/settings_sliders.svg',
+                                        width: 20,
+                                        height: 20,
+                                        colorFilter: ColorFilter.mode(
+                                          p.textPrimary,
+                                          BlendMode.srcIn,
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ],
+                              ),
                             ],
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
+                      ],
                     ),
-                    Expanded(
-                      child: locked
-                          ? LockedScreen(controller: controller)
-                          : IndexedStack(
-                              index: tabIndex,
-                              children: [
-                                HomeScreen(controller: controller),
-                                ActivityScreen(controller: controller),
-                                SealsScreen(controller: controller),
-                              ],
-                            ),
-                    ),
-                  ],
+                  ),
+                ),
+                Expanded(
+                  child: locked
+                      ? LockedScreen(controller: controller)
+                      : IndexedStack(
+                          index: tabIndex,
+                          children: [
+                            HomeScreen(controller: controller),
+                            ActivityScreen(controller: controller),
+                            SealsScreen(controller: controller),
+                          ],
+                        ),
                 ),
                 if (!locked)
-                  Positioned(
-                    left: 24,
-                    right: 24,
-                    bottom: 14,
-                    child: SafeArea(
-                      top: false,
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
                       child: _GlassBottomDock(
                         tabIndex: tabIndex,
                         onSelect: onTabChanged,
@@ -308,58 +323,78 @@ class _GlassBottomDock extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = GlassPalette.of(context);
     const items = [
-      (CupertinoIcons.lock, 'Lock'),
-      (CupertinoIcons.clock, 'Activity'),
-      (CupertinoIcons.shield, 'Seals'),
+      ('assets/icons/nav_lock.svg', 'Lock'),
+      ('assets/icons/nav_activity.svg', 'Activity'),
+      ('assets/icons/nav_seals.svg', 'Seals'),
     ];
 
     return GlassSurface(
-      borderRadius: 999,
+      borderRadius: 32,
       elevated: true,
-      padding: const EdgeInsets.all(5),
+      borderWidth: 1.0,
+      borderColor:
+          p.isDark ? const Color(0x8CFFF5E0) : const Color(0xE6FFFFFF),
+      padding: const EdgeInsets.all(6),
       child: Row(
         children: List.generate(items.length, (idx) {
-          final (icon, label) = items[idx];
+          final (iconAsset, label) = items[idx];
           final active = tabIndex == idx;
           return Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                if (!active) {
-                  HapticFeedback.selectionClick();
-                  onSelect(idx);
-                }
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                height: 48,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(999),
-                  color: active
-                      ? (p.isDark
-                          ? Colors.white.withValues(alpha: 0.14)
-                          : Colors.white)
-                      : Colors.transparent,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      icon,
-                      size: 16,
-                      color: active ? p.textPrimary : p.textSecondary,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                        color: active ? p.textPrimary : p.textSecondary,
+            child: Padding(
+              padding: EdgeInsets.only(right: idx == items.length - 1 ? 0 : 4),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  if (!active) {
+                    HapticFeedback.selectionClick();
+                    onSelect(idx);
+                  }
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(23),
+                    color: active
+                        ? (p.isDark
+                            ? const Color(0x2EF0BD76)
+                            : const Color(0x28B56E18))
+                        : Colors.transparent,
+                    border: active
+                        ? Border.all(
+                            color: p.isDark
+                                ? const Color(0x33FFD69B)
+                                : const Color(0x47B56E18),
+                            width: 1,
+                          )
+                        : null,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SvgPicture.asset(
+                        iconAsset,
+                        width: 20,
+                        height: 20,
+                        colorFilter: ColorFilter.mode(
+                          active ? p.accent : p.textSecondary,
+                          BlendMode.srcIn,
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.25,
+                          fontWeight:
+                              active ? FontWeight.w600 : FontWeight.w500,
+                          color: active ? p.textPrimary : p.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
