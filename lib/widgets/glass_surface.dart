@@ -9,6 +9,7 @@ class GlassSurface extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final bool elevated;
   final bool locked;
+  final bool pearlLight;
   final Color? tintOverride;
   final double? borderWidth;
   final Color? borderColor;
@@ -20,6 +21,7 @@ class GlassSurface extends StatelessWidget {
     this.padding,
     this.elevated = false,
     this.locked = false,
+    this.pearlLight = false,
     this.tintOverride,
     this.borderWidth,
     this.borderColor,
@@ -76,39 +78,59 @@ class GlassSurface extends StatelessWidget {
       );
     }
 
+    final lightBase = tintOverride ??
+        (pearlLight
+            ? const Color(0x70FFF6E6)
+            : (elevated ? p.glassElevated : p.glassFill));
+
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(borderRadius),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color(0x1A2E2012),
-            blurRadius: 22,
-            offset: Offset(0, 8),
+            color: pearlLight
+                ? const Color(0x1A483520)
+                : const Color(0x1F23190E),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(borderRadius),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(borderRadius),
-              color: fill,
+              color: lightBase,
               gradient: tintOverride == null
-                  ? LinearGradient(
-                      begin: const Alignment(-0.85, -0.95),
-                      end: const Alignment(0.85, 0.95),
-                      stops: const [0.09, 0.46, 0.86],
-                      colors: [
-                        Color.fromRGBO(255, 255, 255, elevated ? 0.62 : 0.48),
-                        const Color.fromRGBO(255, 248, 238, 0.16),
-                        const Color.fromRGBO(255, 252, 245, 0.34),
-                      ],
-                    )
+                  ? (pearlLight
+                      ? const LinearGradient(
+                          begin: Alignment(-0.85, -0.95),
+                          end: Alignment(0.85, 0.95),
+                          stops: [0.09, 0.86],
+                          colors: [
+                            Color.fromRGBO(255, 249, 238, 0.13),
+                            Color.fromRGBO(242, 228, 205, 0.055),
+                          ],
+                        )
+                      : const LinearGradient(
+                          begin: Alignment(-0.85, -0.95),
+                          end: Alignment(0.85, 0.95),
+                          stops: [0.09, 0.46, 0.86],
+                          colors: [
+                            Color.fromRGBO(255, 243, 222, 0.19),
+                            Color.fromRGBO(232, 219, 194, 0.04),
+                            Color.fromRGBO(224, 198, 163, 0.15),
+                          ],
+                        ))
                   : null,
               border: Border.all(
-                color: borderColor ?? const Color(0xB8FFFFFF),
+                color: borderColor ??
+                    (pearlLight
+                        ? const Color(0xEBFFF9E9)
+                        : const Color(0xBAFFF1D7)),
                 width: borderWidth ?? 0.65,
               ),
             ),
@@ -159,7 +181,7 @@ class _GlassPillButtonState extends State<GlassPillButton> {
       fg = widget.danger ? Colors.white : p.ctaInk;
       border = widget.danger
           ? Colors.transparent
-          : (p.isDark ? const Color(0xA6FFEBC7) : const Color(0xB8FFF3DB));
+          : (p.isDark ? const Color(0xA6FFEBC7) : const Color(0xA6F3E5D0));
     } else if (widget.danger) {
       bg = p.danger.withValues(alpha: 0.14);
       fg = p.danger;
@@ -198,7 +220,7 @@ class _GlassPillButtonState extends State<GlassPillButton> {
                       BoxShadow(
                         color: p.isDark
                             ? const Color(0x401A0D03)
-                            : const Color(0x3360380C),
+                            : const Color(0x2923190E),
                         blurRadius: 14,
                         offset: const Offset(0, 4),
                       ),
@@ -227,8 +249,8 @@ class _GlassPillButtonState extends State<GlassPillButton> {
                                     Color(0xFFEBAD63),
                                   ]
                                 : const [
-                                    Color(0xFFFFD699),
-                                    Color(0xFFE39E4B),
+                                    Color(0xFFF8D39A),
+                                    Color(0xFFE2AD60),
                                   ],
                           )
                         : null,

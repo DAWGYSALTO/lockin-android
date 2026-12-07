@@ -141,15 +141,10 @@ class _RootShell extends StatelessWidget {
     final p = GlassPalette.of(context, locked: locked);
     final emergency = controller.state.emergency;
 
-    final overlayStyle = p.isDark
-        ? SystemUiOverlayStyle.light.copyWith(
-            statusBarColor: Colors.transparent,
-            systemNavigationBarColor: Colors.transparent,
-          )
-        : SystemUiOverlayStyle.dark.copyWith(
-            statusBarColor: Colors.transparent,
-            systemNavigationBarColor: Colors.transparent,
-          );
+    final overlayStyle = SystemUiOverlayStyle.light.copyWith(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,
+    );
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle,
@@ -171,15 +166,11 @@ class _RootShell extends StatelessWidget {
                         Row(
                           children: [
                             SvgPicture.asset(
-                              'assets/icons/clock_keyhole_logo.svg',
+                              p.isDark
+                                  ? 'assets/icons/clock_keyhole_logo.svg'
+                                  : 'assets/icons/clock_keyhole_logo_light.svg',
                               width: 30,
                               height: 30,
-                              colorFilter: p.isDark
-                                  ? null
-                                  : ColorFilter.mode(
-                                      p.accent,
-                                      BlendMode.srcIn,
-                                    ),
                             ),
                             const SizedBox(width: 8),
                             Text(
@@ -189,7 +180,18 @@ class _RootShell extends StatelessWidget {
                                 fontWeight: FontWeight.w600,
                                 height: 1.25,
                                 letterSpacing: -0.2,
-                                color: p.textPrimary,
+                                color: p.isDark
+                                    ? p.textPrimary
+                                    : const Color(0xFFFFF4E4),
+                                shadows: p.isDark
+                                    ? null
+                                    : const [
+                                        Shadow(
+                                          color: Color(0x8C140F0A),
+                                          blurRadius: 3,
+                                          offset: Offset(0, 1),
+                                        ),
+                                      ],
                               ),
                             ),
                           ],
@@ -216,7 +218,9 @@ class _RootShell extends StatelessWidget {
                                         MainAxisAlignment.center,
                                     children: [
                                       SvgPicture.asset(
-                                        'assets/icons/shield_seal.svg',
+                                        p.isDark
+                                            ? 'assets/icons/shield_seal.svg'
+                                            : 'assets/icons/shield_seal_light.svg',
                                         width: 16,
                                         height: 16,
                                         colorFilter: ColorFilter.mode(
@@ -333,7 +337,7 @@ class _GlassBottomDock extends StatelessWidget {
       elevated: true,
       borderWidth: 1.0,
       borderColor:
-          p.isDark ? const Color(0x8CFFF5E0) : const Color(0xE6FFFFFF),
+          p.isDark ? const Color(0x8CFFF5E0) : const Color(0xBAFFF1D7),
       padding: const EdgeInsets.all(6),
       child: Row(
         children: List.generate(items.length, (idx) {
@@ -359,13 +363,13 @@ class _GlassBottomDock extends StatelessWidget {
                     color: active
                         ? (p.isDark
                             ? const Color(0x2EF0BD76)
-                            : const Color(0x28B56E18))
+                            : const Color(0x2E855115))
                         : Colors.transparent,
                     border: active
                         ? Border.all(
                             color: p.isDark
                                 ? const Color(0x33FFD69B)
-                                : const Color(0x47B56E18),
+                                : const Color(0x336B5945),
                             width: 1,
                           )
                         : null,

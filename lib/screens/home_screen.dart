@@ -146,7 +146,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   fontWeight: FontWeight.w600,
                   height: 30 / 24,
                   letterSpacing: -0.3,
-                  color: p.textPrimary,
+                  color: p.isDark ? p.textPrimary : const Color(0xFFFFF4E4),
+                  shadows: p.isDark
+                      ? null
+                      : const [
+                          Shadow(
+                            color: Color(0x8C140F0A),
+                            blurRadius: 3,
+                            offset: Offset(0, 1),
+                          ),
+                        ],
                 ),
               ),
               if (showPermsBanner) ...[
@@ -201,6 +210,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 8),
               GlassSurface(
                 borderRadius: 28,
+                pearlLight: true,
                 padding: const EdgeInsets.all(11),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -240,29 +250,21 @@ class _HomeScreenState extends State<HomeScreen> {
                                     alignment: Alignment.center,
                                     children: [
                                       SvgPicture.asset(
-                                        'assets/icons/sixty_minute_markers.svg',
+                                        p.isDark
+                                            ? 'assets/icons/sixty_minute_markers.svg'
+                                            : 'assets/icons/sixty_minute_markers_light.svg',
                                         width: 192,
                                         height: 192,
-                                        colorFilter: p.isDark
-                                            ? null
-                                            : const ColorFilter.mode(
-                                                Color(0xFF9C6321),
-                                                BlendMode.srcIn,
-                                              ),
                                       ),
                                       Column(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           SvgPicture.asset(
-                                            'assets/icons/focus_keyhole.svg',
+                                            p.isDark
+                                                ? 'assets/icons/focus_keyhole.svg'
+                                                : 'assets/icons/focus_keyhole_light.svg',
                                             width: 12.95,
                                             height: 23,
-                                            colorFilter: p.isDark
-                                                ? null
-                                                : ColorFilter.mode(
-                                                    p.accent,
-                                                    BlendMode.srcIn,
-                                                  ),
                                           ),
                                           const SizedBox(height: 4),
                                           Text(
@@ -318,15 +320,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                         color: active
                                             ? (p.isDark
                                                 ? const Color(0x38F0BD75)
-                                                : const Color(0x2BB56E18))
+                                                : const Color(0x4AE5BF83))
                                             : (p.isDark
                                                 ? const Color(0x0DFFF4E7)
-                                                : const Color(0x102A1E12)),
+                                                : const Color(0x2EFFF9EC)),
                                         border: active
                                             ? Border.all(
                                                 color: p.isDark
                                                     ? const Color(0x57F0BD75)
-                                                    : const Color(0x57B56E18),
+                                                    : const Color(0x47A67832),
                                                 width: 1,
                                               )
                                             : null,
@@ -382,15 +384,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: Row(
                           children: [
                             SvgPicture.asset(
-                              'assets/icons/shield_hardened.svg',
+                              p.isDark
+                                  ? 'assets/icons/shield_hardened.svg'
+                                  : 'assets/icons/shield_hardened_light.svg',
                               width: 22,
                               height: 22,
-                              colorFilter: p.isDark
-                                  ? null
-                                  : ColorFilter.mode(
-                                      p.accent,
-                                      BlendMode.srcIn,
-                                    ),
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -807,9 +805,9 @@ class _TimerModeToggle extends StatelessWidget {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(22),
-        color: p.isDark ? const Color(0x7A0F0E0D) : const Color(0x142A1E12),
+        color: p.isDark ? const Color(0x7A0F0E0D) : const Color(0x33FFF7E6),
         border: Border.all(
-          color: p.isDark ? const Color(0x1FFFE5C4) : const Color(0x1F2A1E12),
+          color: p.isDark ? const Color(0x1FFFE5C4) : const Color(0x1F584A39),
           width: 1,
         ),
       ),
@@ -830,11 +828,11 @@ class _TimerModeToggle extends StatelessWidget {
                     borderRadius: BorderRadius.circular(14),
                     color: p.isDark
                         ? const Color(0x38F0BD75)
-                        : const Color(0xE6FFFDF9),
+                        : const Color(0x4AE5BF83),
                     border: Border.all(
                       color: p.isDark
                           ? const Color(0x57F0BD75)
-                          : const Color(0x47B56E18),
+                          : const Color(0x40A67832),
                       width: 1,
                     ),
                   ),

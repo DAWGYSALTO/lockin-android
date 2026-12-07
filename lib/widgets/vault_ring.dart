@@ -67,15 +67,15 @@ class VaultRing extends StatelessWidget {
                             Color(0x9E0D0A07),
                           ]
                         : const [
-                            Color(0xE8FCF7F0),
-                            Color(0xD4F6EFE4),
-                            Color(0xC4EFE5D6),
+                            Color(0xD6EDE3D2),
+                            Color(0xC4E8DDC9),
+                            Color(0xB8E0D2BC),
                           ],
                   ),
                   border: Border.all(
                     color: p.isDark
                         ? const Color(0x47FFF5E0)
-                        : const Color(0xCCFFFFFF),
+                        : const Color(0xBAFFF1D7),
                     width: 0.65,
                   ),
                 ),

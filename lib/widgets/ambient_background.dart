@@ -21,10 +21,14 @@ class AmbientGlassBackground extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Cozy study dusk photograph from Figma design
-          const IgnorePointer(
+          // Cozy dusk photo in Dark mode; bright daytime study desk photo in Light mode
+          IgnorePointer(
             child: Image(
-              image: AssetImage('assets/images/cozy_study_bg.png'),
+              image: AssetImage(
+                p.isDark
+                    ? 'assets/images/cozy_study_bg.png'
+                    : 'assets/images/light_study_bg.png',
+              ),
               fit: BoxFit.cover,
             ),
           ),
@@ -75,7 +79,7 @@ class AmbientGlassBackground extends StatelessWidget {
                 ),
               )
           else if (locked)
-            // Light mode locked: sharp unblurred cozy photo with subtle warm cream edge veil for legibility
+            // Light mode locked: sharp unblurred daytime study photo with Figma light scrim
             const Positioned.fill(
               child: IgnorePointer(
                 child: DecoratedBox(
@@ -83,12 +87,12 @@ class AmbientGlassBackground extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      stops: [0.0, 0.24, 0.74, 1.0],
+                      stops: [0.0, 0.30, 0.70, 1.0],
                       colors: [
-                        Color(0xB8F6EFE5),
-                        Color(0x1AF6EFE5),
-                        Color(0x2EF2E8DA),
-                        Color(0xB3F5EDE2),
+                        Color(0x29201A15),
+                        Color(0x05E5CA9D),
+                        Color(0x05E5CA9D),
+                        Color(0x26292117),
                       ],
                     ),
                   ),
@@ -96,22 +100,22 @@ class AmbientGlassBackground extends StatelessWidget {
               ),
             )
           else
-            // Light mode idle: full-bleed airy warm frosted glass blur over the cozy study photo
+            // Light mode idle: blurred daytime study desk photo with subtle warm glass veil
             Positioned.fill(
               child: IgnorePointer(
                 child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                  filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
                   child: const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        stops: [0.0, 0.38, 0.70, 1.0],
+                        stops: [0.0, 0.30, 0.70, 1.0],
                         colors: [
-                          Color(0xCCF5EEE4),
-                          Color(0xADF2E7D8),
-                          Color(0xBFF0E4D4),
-                          Color(0xD9F4ECE1),
+                          Color(0x38201A15),
+                          Color(0x14E5CA9D),
+                          Color(0x14E5CA9D),
+                          Color(0x33292117),
                         ],
                       ),
                     ),

@@ -1,0 +1,20 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="30" height="30" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Lock in &#194;&#183; Clock logo">
+<g id="Original keyhole">
+<path d="M18.3529 12.3529C18.3529 14.2047 16.8518 15.7059 15 15.7059C13.1482 15.7059 11.6471 14.2047 11.6471 12.3529C11.6471 10.5012 13.1482 9 15 9C16.8518 9 18.3529 10.5012 18.3529 12.3529Z" fill="#F0BC70"/>
+<path d="M13.2353 12.1324C13.2353 11.1821 14.0056 10.4118 14.9559 10.4118C15.9061 10.4118 16.6765 11.1821 16.6765 12.1324V19.1912C16.6765 20.1414 15.9061 20.9118 14.9559 20.9118C14.0056 20.9118 13.2353 20.1414 13.2353 19.1912V12.1324Z" fill="#F0BC70"/>
+</g>
+<rect id="Clock marker 12" x="14.3824" width="1.23529" height="3.35294" rx="0.617647" fill="#F0BC70"/>
+<rect id="Clock marker 01" x="22.0797" y="1.76697" width="0.970588" height="2.11765" rx="0.485294" transform="rotate(30 22.0797 1.76697)" fill="#F0BC70"/>
+<rect id="Clock marker 02" x="27.7477" y="7.07972" width="0.970588" height="2.11765" rx="0.485294" transform="rotate(60 27.7477 7.07972)" fill="#F0BC70"/>
+<rect id="Clock marker 03" x="26.6471" y="14.3824" width="3.35294" height="1.23529" rx="0.617647" fill="#F0BC70"/>
+<rect id="Clock marker 04" x="28.233" y="22.0797" width="0.970588" height="2.11765" rx="0.485294" transform="rotate(120 28.233 22.0797)" fill="#F0BC70"/>
+<rect id="Clock marker 05" x="22.9203" y="27.7477" width="0.970588" height="2.11765" rx="0.485294" transform="rotate(150 22.9203 27.7477)" fill="#F0BC70"/>
+<rect id="Clock marker 06" x="14.3824" y="26.6471" width="1.23529" height="3.35294" rx="0.617647" fill="#F0BC70"/>
+<rect id="Clock marker 07" x="7.92028" y="28.233" width="0.970588" height="2.11765" rx="0.485294" transform="rotate(-150 7.92028 28.233)" fill="#F0BC70"/>
+<rect id="Clock marker 08" x="2.25226" y="22.9203" width="0.970588" height="2.11765" rx="0.485294" transform="rotate(-120 2.25226 22.9203)" fill="#F0BC70"/>
+<rect id="Clock marker 09" y="14.3824" width="3.35294" height="1.23529" rx="0.617647" fill="#F0BC70"/>
+<rect id="Clock marker 10" x="1.76697" y="7.92028" width="0.970588" height="2.11765" rx="0.485294" transform="rotate(-60 1.76697 7.92028)" fill="#F0BC70"/>
+<rect id="Clock marker 11" x="7.07972" y="2.25227" width="0.970588" height="2.11765" rx="0.485294" transform="rotate(-30 7.07972 2.25227)" fill="#F0BC70"/>
+</g>
+</svg>
