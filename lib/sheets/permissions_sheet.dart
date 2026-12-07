@@ -107,6 +107,7 @@ class PermissionsSheet extends StatelessWidget {
               title: 'Accessibility Lock Shield',
               subtitle:
                   'Enforces Full Phone and Selected Apps locks above other apps, sidebars, and Settings.',
+              guideHint: 'Installed apps → LockIn Focus Shield → Turn on',
               granted: perm.accessibility,
               badge: 'Required',
               onTap: controller.openAccessibilitySettings,
@@ -205,6 +206,7 @@ class PermissionsSheet extends StatelessWidget {
 class _PermissionTile extends StatelessWidget {
   final String title;
   final String subtitle;
+  final String? guideHint;
   final bool granted;
   final String badge;
   final VoidCallback onTap;
@@ -214,6 +216,7 @@ class _PermissionTile extends StatelessWidget {
   const _PermissionTile({
     required this.title,
     required this.subtitle,
+    this.guideHint,
     required this.granted,
     required this.badge,
     required this.onTap,
@@ -278,6 +281,18 @@ class _PermissionTile extends StatelessWidget {
                       height: 1.35,
                     ),
                   ),
+                  if (!granted && guideHint != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      guideHint!,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: p.accent,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

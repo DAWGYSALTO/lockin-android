@@ -644,7 +644,7 @@ void main() {
       final lvl5 = LockDifficultyProfile.breakLock(5);
       final seal = LockDifficultyProfile.earnSeal();
 
-      expect(lvl0.baseSpeedRadPerSec, closeTo(2.05, 0.001));
+      expect(lvl0.baseSpeedRadPerSec, closeTo(1.35, 0.001));
       expect(lvl0.slotArcDegrees, equals(24.0));
       expect(lvl3.baseSpeedRadPerSec, greaterThan(lvl0.baseSpeedRadPerSec));
       expect(lvl5.baseSpeedRadPerSec, greaterThan(lvl3.baseSpeedRadPerSec));
@@ -1211,7 +1211,7 @@ void main() {
 
       // Align pick to target and tap dial
       engine.pickAngleRad = engine.targetAngleRad;
-      await tester.tap(find.text('Tap when needle hits matching arc'));
+      await tester.tap(find.text('Tap to Lock'));
       await tester.pump();
 
       expect(engine.streak, 1);
@@ -1221,7 +1221,7 @@ void main() {
       // Align pick to decoy and tap dial
       final decoy = engine.slots.firstWhere((s) => !s.isTarget);
       engine.pickAngleRad = decoy.angleRad;
-      await tester.tap(find.text('Tap when needle hits matching arc'));
+      await tester.tap(find.text('Tap to Lock'));
       await tester.pump();
 
       expect(engine.streak, 0);

@@ -353,8 +353,8 @@ class _UnlockOptionsSheetState extends State<UnlockOptionsSheet> {
   ) {
     final cooldownSec = breakCooldownSecondsForFailedTry(breakInfo.round);
     final warningText = cooldownSec != null
-        ? 'Using all ${breakInfo.roundMaxFails} edge fails closes lock picking and starts a ${formatDurationLabel(cooldownSec)} cooldown (5m, 10m, 20m, then lockout).'
-        : 'Final try: using all ${breakInfo.roundMaxFails} edge fails permanently locks out lock picking until your timer ends.';
+        ? 'Using all ${breakInfo.roundMaxFails} fails triggers a ${formatDurationLabel(cooldownSec)} cooldown (5m, 10m, 20m, then lockout).'
+        : 'Final try: using all ${breakInfo.roundMaxFails} fails locks you out until the timer ends.';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -371,7 +371,7 @@ class _UnlockOptionsSheetState extends State<UnlockOptionsSheet> {
         ),
         const SizedBox(height: 6),
         Text(
-          'Try ${breakInfo.round} of ${breakInfo.maxRounds} · ${breakInfo.failsRemaining}/${breakInfo.roundMaxFails} edge fails allowed',
+          'Try ${breakInfo.round} of ${breakInfo.maxRounds} · ${breakInfo.failsRemaining}/${breakInfo.roundMaxFails} fails left',
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
@@ -379,7 +379,7 @@ class _UnlockOptionsSheetState extends State<UnlockOptionsSheet> {
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -389,13 +389,36 @@ class _UnlockOptionsSheetState extends State<UnlockOptionsSheet> {
               color: p.glassBorderTop.withValues(alpha: p.isDark ? 0.14 : 0.7),
             ),
           ),
-          child: Text(
-            'Insert 15 keys in a row through the Chameleon Cipher Lock: 3 decoyed arcs, mutating Stroop/math/logic rules, variable spin physics, and vanishing ghost steps. $warningText',
-            style: TextStyle(
-              fontSize: 13,
-              color: p.textSecondary,
-              height: 1.45,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '• Hit 15 matching targets in a row to unlock early.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: p.textPrimary,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '• Follow the rule shown above the dial (color, math, or logic).',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: p.textSecondary,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '• $warningText',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: p.textSecondary,
+                  height: 1.45,
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 18),
@@ -439,14 +462,14 @@ class _UnlockOptionsSheetState extends State<UnlockOptionsSheet> {
             Text(
               'Pick the Lock',
               style: TextStyle(
-                fontSize: 20,
+                fontSize: 18,
                 fontWeight: FontWeight.w600,
-                letterSpacing: -0.4,
+                letterSpacing: -0.3,
                 color: p.textPrimary,
               ),
             ),
             CupertinoButton(
-              minimumSize: const Size(44, 44),
+              minimumSize: const Size(44, 36),
               padding: const EdgeInsets.symmetric(horizontal: 10),
               onPressed: () => setState(() => _view = _SheetView.menu),
               child: Text(
@@ -460,16 +483,11 @@ class _UnlockOptionsSheetState extends State<UnlockOptionsSheet> {
             ),
           ],
         ),
-        const SizedBox(height: 4),
-        Text(
-          'Match the active cipher rule across 15 keys in a row before using all ${breakInfo.roundMaxFails} fails.',
-          style: TextStyle(fontSize: 12, color: p.textSecondary),
-        ),
         if (_errorText.isNotEmpty) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           Text(_errorText, style: TextStyle(fontSize: 12, color: p.danger)),
         ],
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
         RotatingLockGame(
           profile: profile,
           failsRemaining: breakInfo.failsRemaining,
@@ -479,11 +497,18 @@ class _UnlockOptionsSheetState extends State<UnlockOptionsSheet> {
           onFail: _onGameFail,
           onWin: _onGameWin,
         ),
-        const SizedBox(height: 16),
-        GlassPillButton(
-          locked: true,
-          onTap: () => Navigator.of(context).pop(),
-          child: const Text('Keep Phone Locked'),
+        const SizedBox(height: 12),
+        CupertinoButton(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(
+            'Keep Phone Locked',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: p.textSecondary,
+            ),
+          ),
         ),
       ],
     );

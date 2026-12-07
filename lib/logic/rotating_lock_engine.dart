@@ -90,8 +90,8 @@ class LockDifficultyProfile {
     return LockDifficultyProfile(
       keysRequired: 15,
       maxFails: maxFails,
-      baseSpeedRadPerSec: 2.05 + lvl * 0.30,
-      speedStepPerKey: 0.085 + lvl * 0.02,
+      baseSpeedRadPerSec: 1.35 + lvl * 0.22,
+      speedStepPerKey: 0.06 + lvl * 0.015,
       slotArcDegrees: (24.0 - lvl * 2.0).clamp(14.0, 24.0).toDouble(),
       difficultyLevel: lvl,
       isMasterChallenge: false,
@@ -181,11 +181,11 @@ class RotatingLockEngine {
 
   double get currentSpeedMultiplier {
     return switch (physicsMode) {
-      SpinPhysicsMode.accelerate => 0.62 + 1.03 * rotationProgress,
-      SpinPhysicsMode.decelerate => 1.55 - 0.97 * rotationProgress,
+      SpinPhysicsMode.accelerate => 0.65 + 0.75 * rotationProgress,
+      SpinPhysicsMode.decelerate => 1.30 - 0.68 * rotationProgress,
       SpinPhysicsMode.pulseWave =>
-        (1.0 + 0.50 * math.sin(stepElapsedSec * 4.4)).clamp(0.35, 1.65),
-      SpinPhysicsMode.feintFlick => _feintRemainingSec > 0 ? 0.85 : 1.08,
+        (0.95 + 0.38 * math.sin(stepElapsedSec * 3.4)).clamp(0.50, 1.35),
+      SpinPhysicsMode.feintFlick => _feintRemainingSec > 0 ? 0.75 : 1.0,
     };
   }
 
@@ -212,7 +212,7 @@ class RotatingLockEngine {
     if (_feintRemainingSec > 0) {
       final feintDt = math.min(remainingDt, _feintRemainingSec);
       _feintRemainingSec -= feintDt;
-      final revDelta = baseStepSpeedRadPerSec * 0.85 * feintDt;
+      final revDelta = baseStepSpeedRadPerSec * 0.75 * feintDt;
       pickAngleRad = normalizeAngleRad(pickAngleRad - direction * revDelta);
       rotationAccumulatedRad = math.max(0.0, rotationAccumulatedRad - revDelta);
       remainingDt -= feintDt;

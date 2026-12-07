@@ -2,6 +2,7 @@ package com.lockin.app
 
 import android.Manifest
 import android.app.ActivityManager
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -13,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
@@ -331,7 +333,7 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(true)
                     }
                     "openAccessibilitySettings" -> {
-                        runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                        openAccessibilitySettings()
                         result.success(true)
                     }
                     "openUsageAccessSettings" -> {
@@ -578,6 +580,44 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun openAccessibilitySettings() {
+        val componentName = ComponentName(
+            packageName,
+            LockAccessibilityService::class.java.name
+        ).flattenToString()
+        val showArgs = Bundle().apply {
+            putString(":settings:fragment_args_key", componentName)
+        }
+
+        val candidates = listOf(
+            // 1. Samsung One UI versions that expose the Installed apps list directly.
+            Intent("com.samsung.accessibility.installed_service").apply {
+                putExtra(":settings:fragment_args_key", componentName)
+                putExtra(":settings:show_fragment_args", showArgs)
+            },
+            // 2. Standard Android Accessibility settings targeting/highlighting LockIn.
+            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                putExtra(":settings:fragment_args_key", componentName)
+                putExtra(":settings:show_fragment_args", showArgs)
+            },
+            // 3. Plain fallback if the OEM Settings app rejects fragment extras.
+            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        )
+
+        for (intent in candidates) {
+            if (runCatching { startActivity(intent) }.isSuccess) {
+                val isSamsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+                val hint = if (isSamsung) {
+                    "Tap Installed apps → LockIn Focus Shield → Turn on"
+                } else {
+                    "Tap LockIn Focus Shield (under Downloaded apps) → Turn on"
+                }
+                Toast.makeText(this, hint, Toast.LENGTH_LONG).show()
+                return
+            }
+        }
     }
 
     private fun getPermissionStatus(): Map<String, Boolean> {

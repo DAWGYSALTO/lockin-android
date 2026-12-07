@@ -52,7 +52,7 @@ class _RotatingLockGameState extends State<RotatingLockGame>
   bool _won = false;
   double _errorFlash = 0.0;
   double _hitFlash = 0.0;
-  String _feedbackText = 'Solve rule & tap';
+  String _feedbackText = 'Match rule';
 
   @override
   void initState() {
@@ -69,7 +69,7 @@ class _RotatingLockGameState extends State<RotatingLockGame>
         widget.engineOverride != oldWidget.engineOverride) {
       _engine = widget.engineOverride!;
       _won = false;
-      _feedbackText = 'Solve rule & tap';
+      _feedbackText = 'Match rule';
     } else if (widget.engineOverride == null &&
         (oldWidget.profile.keysRequired != widget.profile.keysRequired ||
             oldWidget.profile.slotArcDegrees != widget.profile.slotArcDegrees ||
@@ -77,7 +77,7 @@ class _RotatingLockGameState extends State<RotatingLockGame>
                 widget.profile.baseSpeedRadPerSec)) {
       _engine = RotatingLockEngine(profile: widget.profile);
       _won = false;
-      _feedbackText = 'Solve rule & tap';
+      _feedbackText = 'Match rule';
     }
   }
 
@@ -125,7 +125,7 @@ class _RotatingLockGameState extends State<RotatingLockGame>
         HapticFeedback.lightImpact();
         setState(() {
           _hitFlash = 1.0;
-          _feedbackText = 'Reversed!';
+          _feedbackText = 'Nice · Reversed';
         });
       case LockTapResult.won:
         HapticFeedback.mediumImpact();
@@ -163,141 +163,150 @@ class _RotatingLockGameState extends State<RotatingLockGame>
 
     return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Compact single-line status bar
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            GlassSurface(
-              locked: true,
-              borderRadius: 999,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              child: Text(
-                widget.roundLabel,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: p.textPrimary,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: GlassSurface(
-                locked: true,
-                borderRadius: 999,
-                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ...List.generate(totalFails, (idx) {
-                        final intact = idx < failsLeft;
-                        return Container(
-                          width: totalFails > 6 ? 5 : 7,
-                          height: totalFails > 6 ? 5 : 7,
-                          margin: EdgeInsets.only(
-                            right: idx == totalFails - 1
-                                ? 0
-                                : (totalFails > 6 ? 3 : 5),
-                          ),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: intact
-                                ? p.accent
-                                : p.danger.withValues(alpha: 0.45),
-                          ),
-                        );
-                      }),
-                      const SizedBox(width: 7),
-                      Text(
-                        '$failsLeft/$totalFails fails left',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: failsLeft <= 1 ? p.danger : p.textSecondary,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  widget.roundLabel,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: p.textSecondary,
                   ),
                 ),
-              ),
+                if (widget.difficultyLevel > 0) ...[
+                  const SizedBox(width: 6),
+                  _BannerChip(
+                    label: 'Lv.${widget.difficultyLevel}',
+                    color: p.accent,
+                    bg: p.accent.withValues(alpha: 0.14),
+                    border: p.accent.withValues(alpha: 0.35),
+                  ),
+                ],
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: failsLeft <= 2 ? p.danger : p.accent,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '$failsLeft/$totalFails fails left',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: failsLeft <= 2 ? p.danger : p.textSecondary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
             ),
           ],
         ),
-        if (widget.difficultyLevel > 0) ...[
-          const SizedBox(height: 6),
-          Text(
-            'Hardened Lv. ${widget.difficultyLevel} · Faster sweep, tighter arcs',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              color: p.accent,
-            ),
-          ),
-        ],
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
+        // Prominent, easy-to-scan rule prompt card
         GlassSurface(
           locked: true,
           elevated: true,
-          borderRadius: 20,
+          borderRadius: 22,
           tintOverride: _errorFlash > 0.25
               ? p.danger.withValues(alpha: 0.16)
               : null,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _BannerChip(
-                    label: _engine.ruleHeader,
-                    color: p.textPrimary,
-                    bg: p.glassFill,
-                    border: p.glassBorderTop.withValues(
-                      alpha: p.isDark ? 0.18 : 0.8,
+                  Text(
+                    _engine.ruleHeader,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                      color: p.textSecondary,
                     ),
                   ),
-                  _BannerChip(
-                    label: _engine.physicsMode.label,
-                    color: p.textSecondary,
-                    bg: p.glassFill,
-                    border: p.glassBorderTop.withValues(
-                      alpha: p.isDark ? 0.12 : 0.6,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _BannerChip(
+                        label: _engine.physicsMode.label,
+                        color: p.textSecondary,
+                        bg: p.glassFill,
+                        border: p.glassBorderTop.withValues(
+                          alpha: p.isDark ? 0.14 : 0.6,
+                        ),
+                      ),
+                      if (_engine.isGhostStep) ...[
+                        const SizedBox(width: 5),
+                        _BannerChip(
+                          label: 'Ghost',
+                          color: p.accent,
+                          bg: p.accent.withValues(alpha: 0.16),
+                          border: p.accent.withValues(alpha: 0.45),
+                        ),
+                      ],
+                    ],
                   ),
-                  if (_engine.isGhostStep)
-                    _BannerChip(
-                      label: 'Ghost',
-                      color: p.accent,
-                      bg: p.accent.withValues(alpha: 0.16),
-                      border: p.accent.withValues(alpha: 0.45),
-                    ),
                 ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                _engine.promptText,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.4,
-                  color: promptColor,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 36,
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Container(
+                      padding: _engine.promptInkColor != null
+                          ? const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 3,
+                            )
+                          : EdgeInsets.zero,
+                      decoration: _engine.promptInkColor != null
+                          ? BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              color: p.isDark
+                                  ? Colors.black.withValues(alpha: 0.32)
+                                  : Colors.black.withValues(alpha: 0.06),
+                            )
+                          : null,
+                      child: Text(
+                        _engine.promptText,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
+                          color: promptColor,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
+        // Dial + dedicated thumb tap target
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: (_) => _handleTapDown(),
@@ -305,13 +314,13 @@ class _RotatingLockGameState extends State<RotatingLockGame>
             mainAxisSize: MainAxisSize.min,
             children: [
               SizedBox(
-                width: 244,
-                height: 244,
+                width: 264,
+                height: 264,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
                     CustomPaint(
-                      size: const Size(244, 244),
+                      size: const Size(264, 264),
                       painter: _RotatingLockDialPainter(
                         pickAngleRad: _engine.pickAngleRad,
                         slots: _engine.slots,
@@ -328,15 +337,15 @@ class _RotatingLockGameState extends State<RotatingLockGame>
                       ),
                     ),
                     SizedBox(
-                      width: 124,
+                      width: 132,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
                             '${_engine.streak}/${widget.profile.keysRequired}',
                             style: TextStyle(
-                              fontSize: 34,
-                              fontWeight: FontWeight.w200,
+                              fontSize: 36,
+                              fontWeight: FontWeight.w300,
                               letterSpacing: -1.0,
                               color: _errorFlash > 0.25
                                   ? p.danger
@@ -348,7 +357,7 @@ class _RotatingLockGameState extends State<RotatingLockGame>
                               ],
                             ),
                           ),
-                          const SizedBox(height: 3),
+                          const SizedBox(height: 4),
                           Text(
                             _feedbackText,
                             textAlign: TextAlign.center,
@@ -356,7 +365,7 @@ class _RotatingLockGameState extends State<RotatingLockGame>
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 11,
-                              fontWeight: FontWeight.w500,
+                              fontWeight: FontWeight.w600,
                               color: _errorFlash > 0.25
                                   ? p.danger
                                   : _hitFlash > 0.25
@@ -370,15 +379,15 @@ class _RotatingLockGameState extends State<RotatingLockGame>
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               GlassSurface(
                 locked: true,
                 elevated: true,
                 borderRadius: 999,
                 tintOverride: _errorFlash > 0.15
-                    ? p.danger.withValues(alpha: 0.18)
-                    : null,
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                    ? p.danger.withValues(alpha: 0.22)
+                    : p.accent.withValues(alpha: 0.14),
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 15),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -386,20 +395,17 @@ class _RotatingLockGameState extends State<RotatingLockGame>
                       _engine.direction > 0
                           ? CupertinoIcons.arrow_clockwise
                           : CupertinoIcons.arrow_counterclockwise,
-                      size: 16,
+                      size: 17,
                       color: p.accent,
                     ),
                     const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        'Tap when needle hits matching arc',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: p.textPrimary,
-                        ),
+                    Text(
+                      'Tap to Lock',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.2,
+                        color: p.textPrimary,
                       ),
                     ),
                   ],
@@ -482,8 +488,8 @@ class _RotatingLockDialPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final outerR = size.width / 2 - 6;
     final pipR = outerR - 4;
-    final trackR = outerR - 23;
-    final innerGlassR = trackR - 22;
+    final trackR = outerR - 26;
+    final innerGlassR = trackR - 26;
 
     // Subtle frosted glass center plate
     final glassFillPaint = Paint()
@@ -525,7 +531,7 @@ class _RotatingLockDialPainter extends CustomPainter {
     // Track ring
     final trackPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 20.0
+      ..strokeWidth = 26.0
       ..color =
           palette.glassBorderTop.withValues(alpha: palette.isDark ? 0.10 : 0.35);
     canvas.drawCircle(center, trackR, trackPaint);
@@ -535,8 +541,8 @@ class _RotatingLockDialPainter extends CustomPainter {
       ..strokeWidth = 1.0
       ..color =
           palette.glassBorderTop.withValues(alpha: palette.isDark ? 0.16 : 0.7);
-    canvas.drawCircle(center, trackR + 10, trackBorderPaint);
-    canvas.drawCircle(center, trackR - 10, trackBorderPaint);
+    canvas.drawCircle(center, trackR + 13, trackBorderPaint);
+    canvas.drawCircle(center, trackR - 13, trackBorderPaint);
 
     // Subtle 1-revolution timeout progress arc along inner rim
     if (rotationProgress > 0.01) {
@@ -565,7 +571,7 @@ class _RotatingLockDialPainter extends CustomPainter {
 
       final slotGlow = Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 22.0
+        ..strokeWidth = 28.0
         ..strokeCap = StrokeCap.butt
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7)
         ..color = slotColor.withValues(alpha: (0.28 + hitFlash * 0.18) * vis);
@@ -579,9 +585,9 @@ class _RotatingLockDialPainter extends CustomPainter {
 
       final slotPaint = Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 19.0
+        ..strokeWidth = 25.0
         ..strokeCap = StrokeCap.butt
-        ..color = slotColor.withValues(alpha: 0.90 * vis);
+        ..color = slotColor.withValues(alpha: 0.92 * vis);
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: trackR),
         slotStart,
@@ -596,12 +602,12 @@ class _RotatingLockDialPainter extends CustomPainter {
         ..color = Colors.white.withValues(alpha: 0.9 * vis);
       for (final edgeAngle in [slotStart, slotStart + slotArcRad]) {
         final p1 = Offset(
-          center.dx + math.cos(edgeAngle) * (trackR - 10),
-          center.dy + math.sin(edgeAngle) * (trackR - 10),
+          center.dx + math.cos(edgeAngle) * (trackR - 13),
+          center.dy + math.sin(edgeAngle) * (trackR - 13),
         );
         final p2 = Offset(
-          center.dx + math.cos(edgeAngle) * (trackR + 10),
-          center.dy + math.sin(edgeAngle) * (trackR + 10),
+          center.dx + math.cos(edgeAngle) * (trackR + 13),
+          center.dy + math.sin(edgeAngle) * (trackR + 13),
         );
         canvas.drawLine(p1, p2, edgeMarkerPaint);
       }
@@ -611,7 +617,7 @@ class _RotatingLockDialPainter extends CustomPainter {
         text: TextSpan(
           text: '${slot.numberValue}',
           style: TextStyle(
-            fontSize: 11,
+            fontSize: 14,
             fontWeight: FontWeight.w800,
             color: (palette.isDark ? const Color(0xFF090A0D) : Colors.white)
                 .withValues(alpha: vis),
@@ -647,8 +653,8 @@ class _RotatingLockDialPainter extends CustomPainter {
       center.dy + math.sin(pickAngleRad) * (innerGlassR + 3),
     );
     final needleOuter = Offset(
-      center.dx + math.cos(pickAngleRad) * (trackR + 12),
-      center.dy + math.sin(pickAngleRad) * (trackR + 12),
+      center.dx + math.cos(pickAngleRad) * (trackR + 15),
+      center.dy + math.sin(pickAngleRad) * (trackR + 15),
     );
 
     final needleGlow = Paint()
