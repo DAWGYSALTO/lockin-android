@@ -336,6 +336,20 @@ class MainActivity : FlutterFragmentActivity() {
                         openAccessibilitySettings()
                         result.success(true)
                     }
+                    "openAppInfoSettings" -> {
+                        val intent = Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:$packageName")
+                        )
+                        if (runCatching { startActivity(intent) }.isSuccess) {
+                            Toast.makeText(
+                                this,
+                                "Tap ⋮ (top right) → Allow restricted settings",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        result.success(true)
+                    }
                     "openUsageAccessSettings" -> {
                         runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
                         result.success(true)

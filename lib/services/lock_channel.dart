@@ -1173,6 +1173,10 @@ class LockController extends ChangeNotifier {
     await _invokeSafe('openAccessibilitySettings');
   }
 
+  Future<void> openAppInfoSettings() async {
+    await _invokeSafe('openAppInfoSettings');
+  }
+
   Future<void> openUsageAccessSettings() async {
     await _invokeSafe('openUsageAccessSettings');
   }

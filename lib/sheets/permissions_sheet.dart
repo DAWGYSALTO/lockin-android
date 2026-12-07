@@ -112,6 +112,70 @@ class PermissionsSheet extends StatelessWidget {
               badge: 'Required',
               onTap: controller.openAccessibilitySettings,
             ),
+            if (!perm.accessibility || !perm.notificationAccess) ...[
+              const SizedBox(height: 10),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: controller.openAppInfoSettings,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    color: p.glassFill,
+                    border: Border.all(
+                      color: p.accent.withValues(alpha: 0.28),
+                      width: 0.75,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        CupertinoIcons.info_circle,
+                        size: 18,
+                        color: p.accent,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'See "Restricted setting" blocked?',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: p.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Open App Info → ⋮ (top right) → Allow restricted settings',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: p.textSecondary,
+                                height: 1.3,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Open',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: p.accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 18),
             Text(
               'Anti-Bypass Hardening',
