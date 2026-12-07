@@ -320,18 +320,25 @@ class _HomeScreenState extends State<HomeScreen> {
                                         color: active
                                             ? (p.isDark
                                                 ? const Color(0x38F0BD75)
-                                                : const Color(0x4AE5BF83))
+                                                : const Color(0x59E5BF83))
                                             : (p.isDark
                                                 ? const Color(0x0DFFF4E7)
-                                                : const Color(0x2EFFF9EC)),
+                                                : const Color(0x4DFFF9EC)),
                                         border: active
                                             ? Border.all(
                                                 color: p.isDark
                                                     ? const Color(0x57F0BD75)
-                                                    : const Color(0x47A67832),
+                                                    : const Color(0x66A67832),
                                                 width: 1,
                                               )
-                                            : null,
+                                            : (p.isDark
+                                                ? null
+                                                : Border.all(
+                                                    color: const Color(
+                                                      0x24584A39,
+                                                    ),
+                                                    width: 0.5,
+                                                  )),
                                       ),
                                       child: Text(
                                         label,

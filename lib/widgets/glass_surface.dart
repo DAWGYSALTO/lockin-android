@@ -30,15 +30,32 @@ class GlassSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = GlassPalette.of(context, locked: locked);
-    final fill = tintOverride ?? (elevated ? p.glassElevated : p.glassFill);
 
     if (p.isDark) {
+      final base = tintOverride ?? (elevated ? p.glassElevated : p.glassFill);
+      final gradColors = tintOverride == null
+          ? [
+              Color.alphaBlend(
+                Color.fromRGBO(255, 242, 219, elevated ? 0.14 : 0.10),
+                base,
+              ),
+              Color.alphaBlend(
+                const Color.fromRGBO(219, 207, 186, 0.03),
+                base,
+              ),
+              Color.alphaBlend(
+                const Color.fromRGBO(255, 237, 209, 0.07),
+                base,
+              ),
+            ]
+          : null;
+
       return DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(borderRadius),
           boxShadow: const [
             BoxShadow(
-              color: Color(0x47050402),
+              color: Color(0x4D050402),
               blurRadius: 24,
               offset: Offset(0, 8),
             ),
@@ -51,17 +68,13 @@ class GlassSurface extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(borderRadius),
-                color: fill,
-                gradient: tintOverride == null
+                color: gradColors == null ? base : null,
+                gradient: gradColors != null
                     ? LinearGradient(
                         begin: const Alignment(-0.85, -0.95),
                         end: const Alignment(0.85, 0.95),
                         stops: const [0.09, 0.46, 0.86],
-                        colors: [
-                          Color.fromRGBO(255, 242, 219, elevated ? 0.14 : 0.10),
-                          const Color.fromRGBO(219, 207, 186, 0.03),
-                          const Color.fromRGBO(255, 237, 209, 0.07),
-                        ],
+                        colors: gradColors,
                       )
                     : null,
                 border: Border.all(
@@ -80,8 +93,35 @@ class GlassSurface extends StatelessWidget {
 
     final lightBase = tintOverride ??
         (pearlLight
-            ? const Color(0x70FFF6E6)
-            : (elevated ? p.glassElevated : p.glassFill));
+            ? const Color(0xBAFFF8EC)
+            : (elevated ? const Color(0xDCF3E9D8) : const Color(0xCCF2E7D5)));
+    final lightGradColors = tintOverride == null
+        ? (pearlLight
+            ? [
+                Color.alphaBlend(
+                  const Color.fromRGBO(255, 252, 245, 0.28),
+                  lightBase,
+                ),
+                Color.alphaBlend(
+                  const Color.fromRGBO(242, 228, 205, 0.10),
+                  lightBase,
+                ),
+              ]
+            : [
+                Color.alphaBlend(
+                  const Color.fromRGBO(255, 248, 235, 0.26),
+                  lightBase,
+                ),
+                Color.alphaBlend(
+                  const Color.fromRGBO(232, 219, 194, 0.06),
+                  lightBase,
+                ),
+                Color.alphaBlend(
+                  const Color.fromRGBO(224, 198, 163, 0.14),
+                  lightBase,
+                ),
+              ])
+        : null;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -89,8 +129,8 @@ class GlassSurface extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: pearlLight
-                ? const Color(0x1A483520)
-                : const Color(0x1F23190E),
+                ? const Color(0x1F483520)
+                : const Color(0x2423190E),
             blurRadius: 24,
             offset: const Offset(0, 8),
           ),
@@ -99,38 +139,26 @@ class GlassSurface extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(borderRadius),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(borderRadius),
-              color: lightBase,
-              gradient: tintOverride == null
-                  ? (pearlLight
-                      ? const LinearGradient(
-                          begin: Alignment(-0.85, -0.95),
-                          end: Alignment(0.85, 0.95),
-                          stops: [0.09, 0.86],
-                          colors: [
-                            Color.fromRGBO(255, 249, 238, 0.13),
-                            Color.fromRGBO(242, 228, 205, 0.055),
-                          ],
-                        )
-                      : const LinearGradient(
-                          begin: Alignment(-0.85, -0.95),
-                          end: Alignment(0.85, 0.95),
-                          stops: [0.09, 0.46, 0.86],
-                          colors: [
-                            Color.fromRGBO(255, 243, 222, 0.19),
-                            Color.fromRGBO(232, 219, 194, 0.04),
-                            Color.fromRGBO(224, 198, 163, 0.15),
-                          ],
-                        ))
+              color: lightGradColors == null ? lightBase : null,
+              gradient: lightGradColors != null
+                  ? LinearGradient(
+                      begin: const Alignment(-0.85, -0.95),
+                      end: const Alignment(0.85, 0.95),
+                      stops: pearlLight
+                          ? const [0.09, 0.86]
+                          : const [0.09, 0.46, 0.86],
+                      colors: lightGradColors,
+                    )
                   : null,
               border: Border.all(
                 color: borderColor ??
                     (pearlLight
                         ? const Color(0xEBFFF9E9)
-                        : const Color(0xBAFFF1D7)),
+                        : const Color(0xD6FFF5E2)),
                 width: borderWidth ?? 0.65,
               ),
             ),

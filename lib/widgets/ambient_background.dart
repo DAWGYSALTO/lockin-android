@@ -100,11 +100,11 @@ class AmbientGlassBackground extends StatelessWidget {
               ),
             )
           else
-            // Light mode idle: blurred daytime study desk photo with subtle warm glass veil
+            // Light mode idle: blurred daytime study desk photo with bright airy warm frosted veil
             Positioned.fill(
               child: IgnorePointer(
                 child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                  filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
                   child: const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -112,10 +112,10 @@ class AmbientGlassBackground extends StatelessWidget {
                         end: Alignment.bottomCenter,
                         stops: [0.0, 0.30, 0.70, 1.0],
                         colors: [
-                          Color(0x38201A15),
-                          Color(0x14E5CA9D),
-                          Color(0x14E5CA9D),
-                          Color(0x33292117),
+                          Color(0x521F1812),
+                          Color(0x4DF5ECDE),
+                          Color(0x45F2E7D6),
+                          Color(0x5CEAE0CF),
                         ],
                       ),
                     ),
